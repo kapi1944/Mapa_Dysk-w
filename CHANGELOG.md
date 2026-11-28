@@ -2,6 +2,14 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.2.0.0**; poniższe etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-11-28 — szybsze duplikaty i odporny skan
+
+- Skaner: szybka próbka pliku (`probka`: małe pliki w całości, większe jako trzy bloki po 1 MB) kwalifikuje kandydatów do pełnego SHA-256. Pliki o tym samym rozmiarze, ale innej próbce, nie są już czytane w całości; wynik duplikatów bez zmian.
+- Skaner: niedostępny podfolder nie przerywa skanu. Zapisuje zdarzenie `blad_odczytu_folderu`, zachowuje poprzednie rekordy tego podfolderu i pokazuje uwagę przy zakresie. Niedostępny folder główny nadal przerywa skan.
+- Widok plików: oznaczenie „?⧉” (kandydaci wg rozmiaru) uwzględnia próbkę, więc nie pokazuje się dla plików już odsianych.
+- Nowe testy w `TestySkanera.cs` (próbka, unieważnianie po zmianie, niedostępny folder przez ACL).
+- Bez zmian: skan nadal jest jedną transakcją; anulowanie wycofuje całość (zapis postępu hashy wymaga osobnej decyzji projektowej).
+
 ## 2026-10-02 — dokumentacja i jakość repo
 
 - README, zasady rozwoju i mapa architektury; nowe repo jednoznacznie oznaczone jako źródło prawdy.

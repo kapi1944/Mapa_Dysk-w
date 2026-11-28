@@ -40,6 +40,10 @@ WPF sprawdza m.in. F5, rename, ikony i Szczegóły, Ctrl+scroll, zaznaczenie,
 kolumny oraz wirtualizację 100000 modeli. Runner sprawdza też obecność
 33 zrzutów PNG i 2 raportów tekstowych na konfigurację.
 
+## Skaner: próbki i niedostępne foldery
+
+`TestySkanera.cs` uruchamia się na końcu etapu `--testy`. Pliki 3,5 MB: kopia identyczna, plik różniący się poza próbką (trafia do pełnego SHA-256, ale nie do grupy), plik różniący się w próbce (nie jest hashowany w całości). Sprawdza liczniki próbek i hashowania, brak powtórnej pracy przy ponownym skanie oraz unieważnienie po zmianie pliku. Drugi test blokuje listowanie podfolderu regułą ACL (Deny) dla bieżącego użytkownika, sprawdza zdarzenie, zachowane rekordy i komunikat, a po zdjęciu reguły powrót do normy. Gdy środowisko nie pozwala zablokować listowania, ten test jest pomijany i odnotowany w wynikach.
+
 ## Eksplorator i Panel informacji
 
 Audyt przed dokończeniem: odczyt folderu z systemu plików, F5 bez rekursji,
