@@ -1,7 +1,7 @@
 ﻿param()
 $ErrorActionPreference='Stop'
 $katalogRepo=Split-Path -Parent $PSScriptRoot
-$katalogProby=Join-Path $katalogRepo ('build\smoke-'+[Guid]::NewGuid().ToString('N'))
+$katalogProby=Join-Path $katalogRepo ('build\testy\smoke-'+[Guid]::NewGuid().ToString('N'))
 $katalogAplikacji=Join-Path $katalogProby 'aplikacja'
 $exe=Join-Path $katalogAplikacji 'MapaDyskow.exe'
 $proces=$null

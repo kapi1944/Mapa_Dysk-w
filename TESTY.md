@@ -33,7 +33,7 @@ do nowej próby. Nie kopiuje istniejącego indeksu, ustawień ani cache.
 Konfiguracja testowa pochodzi z `src\konfiguracja.json`. Wszystkie skany,
 hashe, hardlinki, zmiany nazw i tworzenie folderów dotyczą sztucznych danych.
 
-Zestaw obejmuje 12 raportowanych grup: skaner, SHA-256 i duplikaty,
+Zestaw obejmuje 14 raportowanych grup: skaner, SHA-256 i duplikaty,
 hardlinki, anulowanie i rollback, cache miniaturek, agregację folderów,
 ochronę źródeł, sortowanie, operacje plikowe, historię Back/Forward oraz WPF.
 WPF sprawdza m.in. F5, rename, ikony i Szczegóły, Ctrl+scroll, zaznaczenie,
@@ -91,7 +91,7 @@ EXE, odzyskiwanie transakcji oraz GUI okna błędu. Szczegóły: [LAUNCHER.md](L
 
 `src\smoke-test.ps1` sprawdza świeży build, puste katalogi i indeks, otwarcie
 okna, ponowny start, pierwszy skan sztucznego folderu i zachowanie danych po
-rebuildzie. Wynik zapisuje w `build\smoke-<id>\wynik.json`.
+rebuildzie. Wynik zapisuje w `build\testy\smoke-<id>\wynik.json`.
 
 Testy GUI najlepiej uruchamiać kolejno w tej samej sesji pulpitu. Podczas audytu
 2026-10-02 smoke uruchomiony równolegle z testami launchera raz przekroczył
