@@ -48,7 +48,7 @@ public static class Skaner {
         if(((int)File.GetAttributes(korzen)&(0x400|0x1000|0x40000|0x400000))!=0)throw new IOException("Nie skanuję dowiązań ani folderów wymagających pobrania z chmury.");
         double czas=(DateTime.UtcNow-Program.Epoka).TotalSeconds;long licznik=0,hashowane=0,bledyHasha=0;int pominiete=0,niedostepne=0;var foldery=new Dictionary<string,StanFolderu>(StringComparer.OrdinalIgnoreCase);var stos=new Stack<string>();stos.Push(korzen);
         using(var baza=new Baza(Program.Indeks,true)){
-            baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER)");
+            baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,data INTEGER)");
             baza.Wykonaj("BEGIN IMMEDIATE");bool zatwierdzone=false;
             try {
                 baza.Wykonaj("DELETE FROM zdarzenia WHERE rodzaj='blad_odczytu_folderu' AND (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^')",korzen,Program.Prefiks(korzen));
@@ -61,24 +61,75 @@ public static class Skaner {
                         if(jestFolder){if(Systemowe.Contains(wpis.Name)||wpis.FullName.Equals(Program.Katalog.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)||wpis.FullName.Equals(Program.KatalogAudytu.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)){
                                 Zdarzenie(baza,wpis.FullName,"niskopriorytetowy_pominiety","Skan aplikacji: zakres niskopriorytetowy.");pominiete++;continue;}
                             stos.Push(wpis.FullName);continue;}
-                        var plik=wpis as FileInfo;if(plik==null)continue;long rozmiar=plik.Length;double zmiana=(plik.LastWriteTimeUtc-Program.Epoka).TotalSeconds;string rozszerzenie=plik.Extension.TrimStart('.');int typ=Typy.ContainsKey(rozszerzenie)?Typy[rozszerzenie]:4;string nazwaTypu=new[]{"filmy","zdjecia","dokumenty","archiwa","inne"}[typ];
-                        baza.Wykonaj("INSERT INTO nowe_pliki VALUES(?,?,?,?,?,?)",plik.FullName,sciezka,rozmiar,zmiana,nazwaTypu,atrybuty);stan.Rozmiar+=rozmiar;stan.Pliki++;stan.Typy[typ]+=rozmiar;stan.Zmiana=Math.Max(stan.Zmiana,zmiana);licznik++;
+                        var plik=wpis as FileInfo;if(plik==null)continue;long rozmiar=plik.Length;DateTime data=plik.LastWriteTimeUtc;double zmiana=(data-Program.Epoka).TotalSeconds;string rozszerzenie=plik.Extension.TrimStart('.');int typ=Typy.ContainsKey(rozszerzenie)?Typy[rozszerzenie]:4;string nazwaTypu=new[]{"filmy","zdjecia","dokumenty","archiwa","inne"}[typ];
+                        baza.Wykonaj("INSERT INTO nowe_pliki VALUES(?,?,?,?,?,?,?)",plik.FullName,sciezka,rozmiar,zmiana,nazwaTypu,atrybuty,data.Ticks);stan.Rozmiar+=rozmiar;stan.Pliki++;stan.Typy[typ]+=rozmiar;stan.Zmiana=Math.Max(stan.Zmiana,zmiana);licznik++;
                         if(licznik%1000==0)postep(korzen+" • odczytano "+licznik.ToString("N0")+" plików");
                     }
                 }
                 token.ThrowIfCancellationRequested();
                 // Zastępujemy wyłącznie rekordy własnego indeksu, nigdy pliki na dyskach.
                 baza.Wykonaj("DELETE FROM pliki WHERE (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^') AND sciezka NOT IN(SELECT sciezka FROM nowe_pliki) AND NOT EXISTS(SELECT 1 FROM zdarzenia z WHERE z.rodzaj IN ('niskopriorytetowy_pominiety','pominiety_link_lub_chmura','blad_odczytu_folderu') AND (pliki.sciezka=z.sciezka COLLATE NOCASE OR substr(pliki.sciezka,1,length(z.sciezka)+1)=z.sciezka||char(92)))",korzen,Program.Prefiks(korzen));
-                baza.Wykonaj("UPDATE pliki SET sha256=NULL,probka=NULL WHERE sciezka IN(SELECT n.sciezka FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka AND (n.rozmiar<>pliki.rozmiar OR abs(n.zmiana-pliki.zmiana)>0.001))");
+                baza.Wykonaj("UPDATE pliki SET sha256=NULL,probka=NULL WHERE sciezka IN(SELECT n.sciezka FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka AND (n.rozmiar IS NOT pliki.rozmiar OR n.zmiana IS NOT pliki.zmiana))");
                 baza.Wykonaj("INSERT OR IGNORE INTO pliki(sciezka,folder,rozmiar,zmiana,typ,atrybuty,urzadzenie,tozsamosc) SELECT sciezka,folder,rozmiar,zmiana,typ,atrybuty,'0','0' FROM nowe_pliki");
                 baza.Wykonaj("UPDATE pliki SET folder=(SELECT folder FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),rozmiar=(SELECT rozmiar FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),zmiana=(SELECT zmiana FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),typ=(SELECT typ FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),atrybuty=(SELECT atrybuty FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka) WHERE sciezka IN(SELECT sciezka FROM nowe_pliki)");
-                if(hashe){baza.Wykonaj("CREATE TEMP TABLE rozmiary_do_hash AS SELECT DISTINCT p.rozmiar FROM pliki p JOIN nowe_pliki n ON p.sciezka=n.sciezka WHERE p.sha256 IS NULL AND p.rozmiar>0 AND (SELECT count(*) FROM pliki q WHERE q.rozmiar=p.rozmiar)>1");postep(korzen+" • szybkie próbki kandydatów");long ostatniaProbka=0;while(true){token.ThrowIfCancellationRequested();var bezProbki=baza.Zapytaj("SELECT p.id,p.sciezka,p.rozmiar,p.zmiana FROM pliki p WHERE p.id>? AND p.probka IS NULL AND p.rozmiar>0 AND p.rozmiar IN(SELECT rozmiar FROM rozmiary_do_hash) ORDER BY p.id LIMIT 100",ostatniaProbka);if(bezProbki.Count==0)break;foreach(var r in bezProbki){token.ThrowIfCancellationRequested();ostatniaProbka=Convert.ToInt64(r[0]);string sciezka=(string)r[1];try{var przed=new FileInfo(sciezka);long rozmiar=przed.Length;long data=przed.LastWriteTimeUtc.Ticks;if(rozmiar!=Convert.ToInt64(r[2])||Math.Abs((przed.LastWriteTimeUtc-Program.Epoka).TotalSeconds-Convert.ToDouble(r[3]))>0.001||((int)przed.Attributes&(0x400|0x1000|0x40000|0x400000))!=0)throw new IOException("Metadane zmieniły się lub plik wymaga pobrania — odśwież jego folder.");string probka=ObliczProbke(sciezka,rozmiar,token);var po=new FileInfo(sciezka);if(po.Length!=rozmiar||po.LastWriteTimeUtc.Ticks!=data)throw new IOException("Plik zmienił się podczas odczytu próbki.");baza.Wykonaj("UPDATE pliki SET probka=? WHERE id=?",probka,ostatniaProbka);}catch(OperationCanceledException){throw;}catch(Exception blad){bledyHasha++;Zdarzenie(baza,sciezka,"blad_hash",blad.Message);}}}
-                postep(korzen+" • potwierdzanie nowych kandydatów SHA-256");long ostatni=0;while(true){token.ThrowIfCancellationRequested();var kandydaci=baza.Zapytaj("SELECT p.id,p.sciezka,p.rozmiar,p.zmiana FROM pliki p WHERE p.id>? AND p.sha256 IS NULL AND p.rozmiar>0 AND p.rozmiar IN(SELECT rozmiar FROM rozmiary_do_hash) AND p.probka IS NOT NULL AND EXISTS(SELECT 1 FROM pliki q WHERE q.rozmiar=p.rozmiar AND q.probka=p.probka AND q.id<>p.id) ORDER BY p.id LIMIT 100",ostatni);if(kandydaci.Count==0)break;foreach(var r in kandydaci){token.ThrowIfCancellationRequested();ostatni=Convert.ToInt64(r[0]);string sciezka=(string)r[1];try{var przed=new FileInfo(sciezka);long rozmiar=przed.Length;long data=przed.LastWriteTimeUtc.Ticks;if(Math.Abs((przed.LastWriteTimeUtc-Program.Epoka).TotalSeconds-Convert.ToDouble(r[3]))>0.001||((int)przed.Attributes&(0x400|0x1000|0x40000|0x400000))!=0)throw new IOException("Metadane zmieniły się lub plik wymaga pobrania — odśwież jego folder.");string skrot=ObliczSkrot(sciezka,token);var po=new FileInfo(sciezka);if(po.Length!=rozmiar||po.LastWriteTimeUtc.Ticks!=data||rozmiar!=Convert.ToInt64(r[2]))throw new IOException("Plik zmienił się podczas odczytu.");var tozsamosc=Tozsamosc(sciezka);baza.Wykonaj("UPDATE pliki SET sha256=?,urzadzenie=?,tozsamosc=? WHERE id=?",skrot,tozsamosc[0],tozsamosc[1],ostatni);hashowane++;postep(korzen+" • SHA-256: "+hashowane.ToString("N0")+" kandydatów");}catch(OperationCanceledException){throw;}catch(Exception blad){bledyHasha++;Zdarzenie(baza,sciezka,"blad_hash",blad.Message);}}}}
+                if(hashe){
+                    baza.Wykonaj("CREATE TEMP TABLE rozmiary_do_hash AS SELECT DISTINCT p.rozmiar FROM pliki p JOIN nowe_pliki n ON p.sciezka=n.sciezka WHERE p.sha256 IS NULL AND p.rozmiar>0 AND (SELECT count(*) FROM pliki q WHERE q.rozmiar=p.rozmiar)>1");
+                    using(var pamiec=new PamiecHashy()){
+                        postep(korzen+" • szybkie próbki kandydatów");
+                        UzupelnijHashe(baza,pamiec,korzen,false,token,postep,ref hashowane,ref bledyHasha);
+                        postep(korzen+" • potwierdzanie nowych kandydatów SHA-256");
+                        UzupelnijHashe(baza,pamiec,korzen,true,token,postep,ref hashowane,ref bledyHasha);
+                    }
+                }
                 if(bledyHasha>0)foldery[korzen].Uwagi="Niepotwierdzone hashe: "+bledyHasha+". Szczegóły w zdarzeniach indeksu.";if(niedostepne>0)foldery[korzen].Uwagi=(foldery[korzen].Uwagi+" Niedostępne foldery: "+niedostepne+". Szczegóły w zdarzeniach indeksu.").Trim();UpewnijTozsamosci(baza,token);OdbudujDuplikaty(baza);OdbudujFoldery(baza,foldery,korzen,czas);OdbudujOznaczeniaDuplikatow(baza);
                 token.ThrowIfCancellationRequested();baza.Wykonaj("COMMIT");zatwierdzone=true;
                 try{var dysk=new DriveInfo(Path.GetPathRoot(korzen));baza.Wykonaj("INSERT OR REPLACE INTO dyski VALUES(?,?,?,?)",dysk.Name,dysk.TotalSize,dysk.TotalSize-dysk.AvailableFreeSpace,dysk.AvailableFreeSpace);}catch(IOException){}
                 return korzen+" • gotowe: "+licznik.ToString("N0")+" plików, "+hashowane.ToString("N0")+" nowych hashów, "+pominiete+" pominięć, "+bledyHasha+" błędów hashów, "+niedostepne+" niedostępnych folderów";
             }finally{if(!zatwierdzone)try{baza.Wykonaj("ROLLBACK");}catch{} }
+        }
+    }
+    static void UzupelnijHashe(Baza baza,PamiecHashy pamiec,string korzen,bool pelny,CancellationToken token,Action<string> postep,ref long hashowane,ref long bledy){
+        string filtr=pelny
+            ?"p.sha256 IS NULL AND p.probka IS NOT NULL AND EXISTS(SELECT 1 FROM pliki q WHERE q.rozmiar=p.rozmiar AND q.probka=p.probka AND q.id<>p.id)"
+            :"p.probka IS NULL";
+        string sql="SELECT p.id,p.sciezka,p.rozmiar,p.zmiana,n.data FROM pliki p LEFT JOIN nowe_pliki n ON n.sciezka=p.sciezka WHERE p.id>? AND p.rozmiar>0 AND p.rozmiar IN(SELECT rozmiar FROM rozmiary_do_hash) AND "+filtr+" ORDER BY p.id LIMIT 100";
+        long ostatni=0,potwierdzone=0;
+        while(true){
+            token.ThrowIfCancellationRequested();
+            var kandydaci=baza.Zapytaj(sql,ostatni);
+            if(kandydaci.Count==0)return;
+            foreach(var wiersz in kandydaci){
+                token.ThrowIfCancellationRequested();
+                ostatni=Convert.ToInt64(wiersz[0]);
+                string sciezka=(string)wiersz[1];
+                string skrot;
+                string[] tozsamosc=null;
+                bool obliczono;
+                try{
+                    var przed=new FileInfo(sciezka);
+                    long rozmiar=przed.Length;
+                    DateTime data=przed.LastWriteTimeUtc;
+                    bool innaData=wiersz[4]!=null ? data.Ticks!=Convert.ToInt64(wiersz[4])
+                        : Math.Abs((data-Program.Epoka).TotalSeconds-Convert.ToDouble(wiersz[3]))>0.001;
+                    if(rozmiar!=Convert.ToInt64(wiersz[2])||innaData||((int)przed.Attributes&(0x400|0x1000|0x40000|0x400000))!=0)
+                        throw new IOException("Metadane zmieniły się lub plik wymaga pobrania — odśwież jego folder.");
+
+                    skrot=pamiec.Pobierz(sciezka,rozmiar,data.Ticks,pelny);
+                    obliczono=skrot==null;
+                    if(obliczono)skrot=pelny?ObliczSkrot(sciezka,token):ObliczProbke(sciezka,rozmiar,token);
+                    var po=new FileInfo(sciezka);
+                    if(po.Length!=rozmiar||po.LastWriteTimeUtc!=data)throw new IOException("Plik zmienił się podczas odczytu.");
+                    if(obliczono)pamiec.Dodaj(sciezka,rozmiar,data.Ticks,pelny,skrot);
+                    if(pelny)tozsamosc=Tozsamosc(sciezka);
+                }catch(OperationCanceledException){throw;}
+                catch(Exception blad){bledy++;Zdarzenie(baza,sciezka,"blad_hash",blad.Message);continue;}
+                if(pelny){
+                    baza.Wykonaj("UPDATE pliki SET sha256=?,urzadzenie=?,tozsamosc=? WHERE id=?",skrot,tozsamosc[0],tozsamosc[1],ostatni);
+                    if(obliczono)hashowane++;
+                    potwierdzone++;
+                    postep(korzen+" • SHA-256: "+potwierdzone.ToString("N0")+" kandydatów");
+                }else baza.Wykonaj("UPDATE pliki SET probka=? WHERE id=?",skrot,ostatni);
+            }
         }
     }
     static void UpewnijTozsamosci(Baza baza,CancellationToken token){

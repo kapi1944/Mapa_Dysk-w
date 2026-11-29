@@ -2,6 +2,11 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.2.0.0**; poniższe etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-11-29 — trwała pamięć hashy
+
+- Skaner ponownie używa próbek i SHA-256 z `dane\hashe.sqlite` dla tej samej ścieżki, rozmiaru i czasu modyfikacji. Wyniki obliczeń zapisuje partiami na osobnym połączeniu SQLite.
+- Po anulowaniu skanu poprzedni indeks zostaje przywrócony, a obliczone hashe są dostępne przy kolejnym skanie. Uszkodzony cache powoduje ponowne obliczenia.
+
 ## 2026-11-28 — szybsze duplikaty i odporny skan
 
 - Skaner: szybka próbka pliku (`probka`: małe pliki w całości, większe jako trzy bloki po 1 MB) kwalifikuje kandydatów do pełnego SHA-256. Pliki o tym samym rozmiarze, ale innej próbce, nie są już czytane w całości; wynik duplikatów bez zmian.

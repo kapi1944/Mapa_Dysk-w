@@ -8,6 +8,12 @@ Jedna aplikacja WPF x64 na .NET Framework, kompilowana systemowym kompilatorem C
 
 Przepływ zwykłego folderu: **Nawigacja → EksploratorFolderow → system plików**, z dołączeniem dostępnych danych Baza. Przepływ analizy: **jawny zakres skanu → Skaner → Baza → widoki analityczne**. Dane analityczne nie zastępują bieżącego odczytu folderu. F5 nie wywołuje skanera.
 
+### Pamięć hashy
+
+Skan zapisuje wyniki analizy w jednej transakcji indeksu. `PamiecHashy.cs` używa osobnego połączenia SQLite do `dane\hashe.sqlite` w katalogu aplikacji. Skaner szuka w tej bazie próbki lub SHA-256 przed odczytem treści pliku. Klucz to pełna ścieżka, rozmiar i dokładny czas modyfikacji UTC (w tickach). Skaner sprawdza metadane przed użyciem wyniku i po nim.
+
+Cache zatwierdza partie po 100 obliczonych wartości oraz końcową niepełną partię przy zamknięciu skanu, także po anulowaniu. Po nagłym zakończeniu procesu można odzyskać zatwierdzone partie. Wycofanie skanu nadal przywraca poprzedni indeks. Brak cache oznacza pustą bazę, a błąd otwarcia, odczytu lub zapisu powoduje kontynuację skanu z obliczaniem hashy na bieżąco. Cache pomija dowiązania w `dane` i kolizje ścieżek z indeksem.
+
 ## Moduły
 
 | Plik w `src` | Odpowiedzialność i zależności |
@@ -32,7 +38,7 @@ Przepływ zwykłego folderu: **Nawigacja → EksploratorFolderow → system plik
 
 `src\buduj.ps1` kompiluje wszystkie `src\*.cs`, osadza XAML i manifest, kopiuje konfigurację runtime/wzorcową oraz zapisuje metadane kompilacji. Wzorcowa konfiguracja nie zastępuje istniejącej w katalogu wynikowym. `MapaDyskow.exe.config` wskazuje .NET Framework 4.8; `aplikacja.manifest` określa uprawnienia i DPI.
 
-Testy `Testy.cs`, `TestyOperacji.cs`, `TestyWidokow.cs` i `TestyEksploratoraPanelu.cs` są częścią EXE. Runner `src\testuj.ps1` tworzy osobną instalację testową, sprawdza jej zgodność z buildem i uruchamia logikę/WPF, integralność indeksu oraz zrzuty. `TEST-LOCAL.ps1` wykonuje ten cykl w Debug i Release.
+Testy `Testy.cs`, `TestyOperacji.cs`, `TestyWidokow.cs`, `TestyEksploratoraPanelu.cs` i `TestySkanera.cs` są częścią EXE. Runner `src\testuj.ps1` tworzy osobną instalację testową, sprawdza jej zgodność z buildem i uruchamia logikę/WPF, integralność indeksu oraz zrzuty. `TEST-LOCAL.ps1` wykonuje ten cykl w Debug i Release.
 
 Launcher ma osobny EXE i namespace, bez zależności kompilacyjnej od aplikacji. `ProgramLaunchera.cs` odpowiada za WPF i ustawienia; `WydanieLokalne.cs` za fingerprint, blokadę, staging, kontrolę, kopię poprzednich plików i publikację z dziennikiem odzyskiwania. `TestyLaunchera.cs` sprawdza ten proces na kopii repo. Launcher uruchamia istniejący builder aplikacji i nie wykonuje pełnego zestawu testów przy każdym starcie.
 

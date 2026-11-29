@@ -7,13 +7,15 @@ using System.Security.Principal;
 using System.Threading;
 
 namespace MapaDyskow {
-// Testy szybkiej próbki i odporności skanu na niedostępne foldery. Wyłącznie sztuczne dane w katalogu próby.
+// Testy próbek, niedostępnych folderów i pamięci hashy na sztucznych danych w katalogu próby.
 public static class TestySkanera {
     static void Wymagaj(bool warunek,string opis){if(!warunek)throw new InvalidOperationException("TEST: "+opis);}
     static long Liczba(Baza baza,string sql,params object[] argumenty){return Convert.ToInt64(baza.Wartosc(sql,argumenty));}
     public static void Uruchom(string katalog,List<string> wyniki){
         Probki(katalog,wyniki);
         NiedostepnyFolder(katalog,wyniki);
+        PamiecPoAnulowaniu(katalog,wyniki);
+        UszkodzonaPamiec(katalog,wyniki);
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);
@@ -73,6 +75,77 @@ public static class TestySkanera {
             Wymagaj(Liczba(baza,"SELECT count(*) FROM pliki WHERE sciezka=?",ukryty)==0,"Po odzyskaniu dostępu usunięty plik znika z indeksu");
         }
         wyniki.Add("Niedostępny folder: zdarzenie, zachowane rekordy i powrót po odblokowaniu: OK");
+    }
+    static void WProbiePamieci(string katalog,string nazwa,Action<string,string> proba){
+        string poprzedniKatalog=Program.Katalog,poprzedniIndeks=Program.Indeks;
+        string instalacja=Path.Combine(katalog,nazwa);
+        string zrodla=Path.Combine(katalog,nazwa+"-zrodla");
+        Directory.CreateDirectory(zrodla);
+        try{
+            Program.Katalog=instalacja+Path.DirectorySeparatorChar;
+            Program.Indeks=Path.Combine(instalacja,"dane","indeks.sqlite");
+            Baza.UtworzPustyIndeks(Program.Indeks);
+            proba(zrodla,Path.Combine(instalacja,"dane","hashe.sqlite"));
+        }finally{Program.Katalog=poprzedniKatalog;Program.Indeks=poprzedniIndeks;}
+    }
+    static void PamiecPoAnulowaniu(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"pamiec-po-anulowaniu",(zrodla,sciezkaPamieci)=>{
+            const int liczbaPlikow=210;
+            byte[] tresc=new byte[37];
+            for(int numer=0;numer<liczbaPlikow;numer++)File.WriteAllBytes(Path.Combine(zrodla,numer.ToString("000")+".bin"),tresc);
+            Wymagaj(!File.Exists(sciezkaPamieci),"Świeża instalacja rozpoczyna bez bazy hashy");
+            long hashePrzed=Skaner.LiczbaHashowan,probkiPrzed=Skaner.LiczbaProbek;
+            bool anulowano=false;
+            using(var anulowanie=new CancellationTokenSource()){
+                try{
+                    Skaner.Skanuj(zrodla,true,anulowanie.Token,komunikat=>{
+                        if(Skaner.LiczbaHashowan-hashePrzed!=liczbaPlikow/2)return;
+                        using(var pamiec=new Baza(sciezkaPamieci,false))
+                            Wymagaj(Liczba(pamiec,"SELECT count(*) FROM hashe WHERE sha256 IS NOT NULL")>0,"Partia SHA-256 została zatwierdzona w trakcie skanu");
+                        anulowanie.Cancel();
+                    });
+                }catch(OperationCanceledException){anulowano=true;}
+            }
+            Wymagaj(anulowano&&Skaner.LiczbaProbek-probkiPrzed==liczbaPlikow&&Skaner.LiczbaHashowan-hashePrzed==liczbaPlikow/2,"Brak cache oznacza obliczenia od zera i anulowanie w połowie SHA-256");
+            using(var indeks=new Baza(Program.Indeks,false)){
+                Wymagaj(Liczba(indeks,"SELECT count(*) FROM pliki")==0&&Liczba(indeks,"SELECT count(*) FROM widok_folderow")==0,"Anulowanie wycofuje indeks po zapisaniu partii hashy");
+            }
+            string zmieniony;
+            using(var pamiec=new Baza(sciezkaPamieci,false)){
+                Wymagaj(Liczba(pamiec,"SELECT count(*) FROM hashe WHERE probka IS NOT NULL")==liczbaPlikow,"Wszystkie gotowe próbki przetrwały anulowanie");
+                Wymagaj(Liczba(pamiec,"SELECT count(*) FROM hashe WHERE sha256 IS NOT NULL")==liczbaPlikow/2,"Anulowanie zapisało też niepełną partię SHA-256");
+                zmieniony=(string)pamiec.Wartosc("SELECT sciezka FROM hashe WHERE sha256 IS NOT NULL ORDER BY sciezka LIMIT 1");
+            }
+            var data=File.GetLastWriteTimeUtc(zmieniony);
+            tresc[0]=1;
+            File.WriteAllBytes(zmieniony,tresc);
+            File.SetLastWriteTimeUtc(zmieniony,data.AddTicks(5000));
+            Wymagaj(File.GetLastWriteTimeUtc(zmieniony)!=data,"Fixture zachował nowy czas modyfikacji pliku o tym samym rozmiarze");
+            hashePrzed=Skaner.LiczbaHashowan;probkiPrzed=Skaner.LiczbaProbek;
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,komunikat=>{});
+            Wymagaj(Skaner.LiczbaProbek-probkiPrzed==1&&Skaner.LiczbaHashowan-hashePrzed==liczbaPlikow/2,"Kolejny skan liczy tylko brakujące SHA-256 i próbkę zmienionego pliku");
+            using(var indeks=new Baza(Program.Indeks,false)){
+                Wymagaj(Liczba(indeks,"SELECT count(*) FROM pliki")==liczbaPlikow&&Liczba(indeks,"SELECT lokalizacje FROM grupy_duplikatow")==liczbaPlikow-1,"Wznowiony skan zapisuje pełny indeks i poprawną grupę duplikatów");
+                Wymagaj(indeks.Wartosc("SELECT sha256 FROM pliki WHERE sciezka=?",zmieniony)==null,"Zmieniony plik nie odzyskuje starego SHA-256");
+            }
+        });
+        wyniki.Add("Pamięć hashy po anulowaniu: czysty start, partie, rollback indeksu, ponowne użycie i unieważnienie po zmianie: OK");
+    }
+    static void UszkodzonaPamiec(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"uszkodzona-pamiec",(zrodla,sciezkaPamieci)=>{
+            byte[] uszkodzenie={1,2,3,4};
+            File.WriteAllBytes(sciezkaPamieci,uszkodzenie);
+            File.WriteAllBytes(Path.Combine(zrodla,"pierwszy.bin"),new byte[37]);
+            File.WriteAllBytes(Path.Combine(zrodla,"drugi.bin"),new byte[37]);
+            long hashePrzed=Skaner.LiczbaHashowan,probkiPrzed=Skaner.LiczbaProbek;
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,komunikat=>{});
+            Wymagaj(Skaner.LiczbaProbek-probkiPrzed==2&&Skaner.LiczbaHashowan-hashePrzed==2,"Uszkodzona pamięć nie blokuje liczenia hashy");
+            Wymagaj(File.ReadAllBytes(sciezkaPamieci).SequenceEqual(uszkodzenie),"Uszkodzony plik pamięci pozostał w miejscu z pierwotną zawartością");
+            using(var indeks=new Baza(Program.Indeks,false)){
+                Wymagaj((string)indeks.Wartosc("PRAGMA quick_check")=="ok"&&Liczba(indeks,"SELECT lokalizacje FROM grupy_duplikatow")==2,"Uszkodzona pamięć nie wpływa na integralność ani wynik indeksu");
+            }
+        });
+        wyniki.Add("Uszkodzona pamięć hashy: pełne obliczenia i poprawny indeks: OK");
     }
 }
 }

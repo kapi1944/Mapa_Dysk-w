@@ -33,7 +33,7 @@ do nowej próby. Nie kopiuje istniejącego indeksu, ustawień ani cache.
 Konfiguracja testowa pochodzi z `src\konfiguracja.json`. Wszystkie skany,
 hashe, hardlinki, zmiany nazw i tworzenie folderów dotyczą sztucznych danych.
 
-Zestaw obejmuje 14 raportowanych grup: skaner, SHA-256 i duplikaty,
+Zestaw obejmuje 16 raportowanych grup: skaner, SHA-256 i duplikaty,
 hardlinki, anulowanie i rollback, cache miniaturek, agregację folderów,
 ochronę źródeł, sortowanie, operacje plikowe, historię Back/Forward oraz WPF.
 WPF sprawdza m.in. F5, rename, ikony i Szczegóły, Ctrl+scroll, zaznaczenie,
@@ -43,6 +43,10 @@ kolumny oraz wirtualizację 100000 modeli. Runner sprawdza też obecność
 ## Skaner: próbki i niedostępne foldery
 
 `TestySkanera.cs` uruchamia się na końcu etapu `--testy`. Pliki 3,5 MB: kopia identyczna, plik różniący się poza próbką (trafia do pełnego SHA-256, ale nie do grupy), plik różniący się w próbce (nie jest hashowany w całości). Sprawdza liczniki próbek i hashowania, brak powtórnej pracy przy ponownym skanie oraz unieważnienie po zmianie pliku. Drugi test blokuje listowanie podfolderu regułą ACL (Deny) dla bieżącego użytkownika, sprawdza zdarzenie, zachowane rekordy i komunikat, a po zdjęciu reguły powrót do normy. Gdy środowisko nie pozwala zablokować listowania, ten test jest pomijany i odnotowany w wynikach.
+
+### Trwała pamięć hashy
+
+Próba na 210 sztucznych plikach zaczyna się bez `dane\hashe.sqlite`. Anuluje skan w połowie obliczania SHA-256, po sprawdzeniu zapisu partii z osobnego połączenia. Weryfikuje rollback indeksu, zapis ostatniej niepełnej partii oraz liczniki próbek i SHA-256 przy kolejnym skanie. Zmiana treści przy tym samym rozmiarze i przesunięciu czasu modyfikacji o 0,5 ms wymusza odczyt zmienionego pliku. Osobna próba z uszkodzonym `hashe.sqlite` sprawdza przeliczenie hashy, integralność indeksu i poprawną grupę duplikatów. Dotychczasowy test rollbacku pozostaje w zestawie.
 
 ## Eksplorator i Panel informacji
 
