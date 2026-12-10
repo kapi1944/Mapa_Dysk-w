@@ -74,12 +74,16 @@ public static class Skaner {
                 token.ThrowIfCancellationRequested();
                 // Zastępujemy wyłącznie rekordy własnego indeksu, nigdy pliki na dyskach.
                 baza.Wykonaj("DELETE FROM pliki WHERE (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^') AND sciezka NOT IN(SELECT sciezka FROM nowe_pliki) AND NOT EXISTS(SELECT 1 FROM zdarzenia z WHERE z.rodzaj IN ('niskopriorytetowy_pominiety','pominiety_link_lub_chmura','blad_odczytu_folderu') AND (pliki.sciezka=z.sciezka COLLATE NOCASE OR substr(pliki.sciezka,1,length(z.sciezka)+1)=z.sciezka||char(92)))",korzen,Program.Prefiks(korzen));
-                baza.Wykonaj("UPDATE pliki SET sha256=NULL,probka=NULL WHERE sciezka IN(SELECT n.sciezka FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka AND (n.rozmiar IS NOT pliki.rozmiar OR n.zmiana IS NOT pliki.zmiana))");
-                baza.Wykonaj("INSERT OR IGNORE INTO pliki(sciezka,folder,rozmiar,zmiana,typ,atrybuty,urzadzenie,tozsamosc) SELECT sciezka,folder,rozmiar,zmiana,typ,atrybuty,'0','0' FROM nowe_pliki");
-                baza.Wykonaj("UPDATE pliki SET folder=(SELECT folder FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),rozmiar=(SELECT rozmiar FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),zmiana=(SELECT zmiana FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),typ=(SELECT typ FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),atrybuty=(SELECT atrybuty FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka) WHERE sciezka IN(SELECT sciezka FROM nowe_pliki)");
+                baza.Wykonaj("UPDATE pliki SET sha256=NULL,probka=NULL WHERE id IN(SELECT p.id FROM nowe_pliki n JOIN pliki p ON p.sciezka=n.sciezka WHERE n.rozmiar IS NOT p.rozmiar OR n.zmiana IS NOT p.zmiana)");
+                // Jedno polecenie upsert (SQLite >= 3.24) zamiast INSERT OR IGNORE i UPDATE z pięcioma podzapytaniami na wiersz.
+                if(UzyjUpsert(baza))baza.Wykonaj("INSERT INTO pliki(sciezka,folder,rozmiar,zmiana,typ,atrybuty,urzadzenie,tozsamosc) SELECT sciezka,folder,rozmiar,zmiana,typ,atrybuty,'0','0' FROM nowe_pliki WHERE 1 ON CONFLICT(sciezka) DO UPDATE SET folder=excluded.folder,rozmiar=excluded.rozmiar,zmiana=excluded.zmiana,typ=excluded.typ,atrybuty=excluded.atrybuty");
+                else{
+                    baza.Wykonaj("INSERT OR IGNORE INTO pliki(sciezka,folder,rozmiar,zmiana,typ,atrybuty,urzadzenie,tozsamosc) SELECT sciezka,folder,rozmiar,zmiana,typ,atrybuty,'0','0' FROM nowe_pliki");
+                    baza.Wykonaj("UPDATE pliki SET folder=(SELECT folder FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),rozmiar=(SELECT rozmiar FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),zmiana=(SELECT zmiana FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),typ=(SELECT typ FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),atrybuty=(SELECT atrybuty FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka) WHERE sciezka IN(SELECT sciezka FROM nowe_pliki)");
+                }
                 pomiar.Zakoncz("zapis");
                 if(hashe){
-                    baza.Wykonaj("CREATE TEMP TABLE rozmiary_do_hash AS SELECT DISTINCT p.rozmiar FROM pliki p JOIN nowe_pliki n ON p.sciezka=n.sciezka WHERE p.sha256 IS NULL AND p.rozmiar>0 AND (SELECT count(*) FROM pliki q WHERE q.rozmiar=p.rozmiar)>1");
+                    baza.Wykonaj("CREATE TEMP TABLE rozmiary_do_hash AS SELECT DISTINCT p.rozmiar FROM pliki p JOIN nowe_pliki n ON p.sciezka=n.sciezka WHERE p.sha256 IS NULL AND p.rozmiar>0 AND EXISTS(SELECT 1 FROM pliki q WHERE q.rozmiar=p.rozmiar AND q.id<>p.id)");
                     using(var pamiec=new PamiecHashy()){
                         postep(korzen+" • szybkie próbki kandydatów");
                         long bajty=Interlocked.Read(ref BajtyHashowania);
@@ -100,6 +104,22 @@ public static class Skaner {
                 return korzen+" • gotowe: "+licznik.ToString("N0")+" plików, "+hashowane.ToString("N0")+" nowych hashów, "+pominiete+" pominięć, "+bledyHasha+" błędów hashów, "+niedostepne+" niedostępnych folderów • czasy: "+pomiar.Opis();
             }finally{if(!zatwierdzone)try{baza.Wykonaj("ROLLBACK");}catch{} }
         }
+    }
+    // Upsert wymaga SQLite >= 3.24; starszy systemowy winsqlite3.dll dostaje dotychczasowe zapytania.
+    internal static bool? WymusUpsert;
+    static bool? obslugaUpsert;
+    static bool UzyjUpsert(Baza baza){
+        if(WymusUpsert.HasValue)return WymusUpsert.Value;
+        if(!obslugaUpsert.HasValue){
+            try{obslugaUpsert=WersjaCoNajmniej(Convert.ToString(baza.Wartosc("SELECT sqlite_version()")),3,24);}
+            catch(InvalidOperationException){obslugaUpsert=false;}
+        }
+        return obslugaUpsert.Value;
+    }
+    internal static bool WersjaCoNajmniej(string wersja,int glowna,int poboczna){
+        var czesci=(wersja??"").Split('.');int g,p;
+        if(czesci.Length<2||!Int32.TryParse(czesci[0],out g)||!Int32.TryParse(czesci[1],out p))return false;
+        return g>glowna||(g==glowna&&p>=poboczna);
     }
     // Dziennik WAL indeksu po skanie: limit rozmiaru i zwinięcie do zera, żeby nie zajmował miejsca na dysku.
     internal const long LimitDziennika=64L*1024*1024;
@@ -192,7 +212,7 @@ public static class Skaner {
         }
     }
     static void UpewnijTozsamosci(Baza baza,CancellationToken token){
-        foreach(var r in baza.Zapytaj("SELECT p.id,p.sciezka,p.rozmiar,p.zmiana FROM pliki p WHERE p.sha256 IS NOT NULL AND (p.urzadzenie='0' OR p.tozsamosc='0') AND (SELECT count(*) FROM pliki q WHERE q.rozmiar=p.rozmiar AND q.sha256=p.sha256)>1")){
+        foreach(var r in baza.Zapytaj("SELECT p.id,p.sciezka,p.rozmiar,p.zmiana FROM pliki p WHERE p.sha256 IS NOT NULL AND (p.urzadzenie='0' OR p.tozsamosc='0') AND EXISTS(SELECT 1 FROM pliki q WHERE q.rozmiar=p.rozmiar AND q.sha256=p.sha256 AND q.id<>p.id)")){
             token.ThrowIfCancellationRequested();string sciezka=(string)r[1];if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))continue;
             try{var plik=new FileInfo(sciezka);if(plik.Length!=Convert.ToInt64(r[2])||Math.Abs((plik.LastWriteTimeUtc-Program.Epoka).TotalSeconds-Convert.ToDouble(r[3]))>0.001||((int)plik.Attributes&(0x400|0x1000|0x40000|0x400000))!=0)continue;var dane=Tozsamosc(sciezka);baza.Wykonaj("UPDATE pliki SET urzadzenie=?,tozsamosc=? WHERE id=?",dane[0],dane[1],r[0]);}catch(IOException){}catch(UnauthorizedAccessException){}
         }

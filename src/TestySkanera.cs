@@ -20,6 +20,7 @@ public static class TestySkanera {
         DziennikIPomiar(katalog,wyniki);
         SzybszySha(katalog,wyniki);
         PamiecPolecen(katalog,wyniki);
+        UpsertIRezerwa(katalog,wyniki);
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);
@@ -203,6 +204,40 @@ public static class TestySkanera {
         }
         File.Delete(plik);File.Delete(plik+"-wal");File.Delete(plik+"-shm");
         Wymagaj(!File.Exists(plik),"Zamknięcie połączenia zwalnia plik bazy");
+    }
+    internal static void WersjeSqlite(string katalog,List<string> wyniki){
+        Wymagaj(Skaner.WersjaCoNajmniej("3.24.0",3,24)&&Skaner.WersjaCoNajmniej("3.45.1",3,24)&&Skaner.WersjaCoNajmniej("4.0.0",3,24),"Wersje wspierające upsert");
+        Wymagaj(!Skaner.WersjaCoNajmniej("3.23.1",3,24)&&!Skaner.WersjaCoNajmniej("2.99",3,24)&&!Skaner.WersjaCoNajmniej("",3,24)&&!Skaner.WersjaCoNajmniej(null,3,24)&&!Skaner.WersjaCoNajmniej("x.y",3,24),"Wersje bez upsertu i błędne napisy");
+        wyniki.Add("Rozpoznanie wersji SQLite dla upsertu: OK");
+    }
+    // Etap 1.6: upsert i dotychczasowe zapytania (rezerwa dla starego SQLite) dają identyczny indeks po skanie i ponownym skanie ze zmianami.
+    static void UpsertIRezerwa(string katalog,List<string> wyniki){
+        WersjeSqlite(katalog,wyniki);
+        var zrzuty=new List<string>();
+        foreach(bool upsert in new[]{true,false}){
+            WProbiePamieci(katalog,upsert?"indeks-upsert":"indeks-rezerwa",(zrodla,sciezkaPamieci)=>{
+                var czas=new DateTime(2024,5,1,12,0,0,DateTimeKind.Utc);
+                Action<string,byte[],int> zapisz=(nazwa,tresc,sekundy)=>{string sciezka=Path.Combine(zrodla,nazwa);Directory.CreateDirectory(Path.GetDirectoryName(sciezka));File.WriteAllBytes(sciezka,tresc);File.SetLastWriteTimeUtc(sciezka,czas.AddSeconds(sekundy));};
+                zapisz("a.bin",new byte[]{1,2,3,4},0);zapisz("b.bin",new byte[]{1,2,3,4},0);zapisz("c.bin",new byte[]{9,9,9,9},0);zapisz(Path.Combine("pod","d.bin"),new byte[]{1,2,3,4},0);zapisz("film.mp4",new byte[]{5,5},0);
+                Skaner.WymusUpsert=upsert;
+                try{
+                    Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+                    zapisz("c.bin",new byte[]{1,2,3,4,5},10);zapisz("film.mp4",new byte[]{5,6},30);zapisz(Path.Combine("pod","e.bin"),new byte[]{1,2,3,4,5},20);
+                    File.Delete(Path.Combine(zrodla,"b.bin"));
+                    Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+                }finally{Skaner.WymusUpsert=null;}
+                using(var baza=new Baza(Program.Indeks,false)){
+                    var pliki=baza.Zapytaj("SELECT replace(sciezka,?,''),replace(folder,?,''),rozmiar,zmiana,typ,probka,sha256 FROM pliki ORDER BY sciezka",zrodla,zrodla);
+                    var grupy=baza.Zapytaj("SELECT sha256,rozmiar,lokalizacje,niezalezne,zajete,potencjal,niepewne FROM grupy_duplikatow ORDER BY sha256");
+                    var foldery=baza.Zapytaj("SELECT replace(sciezka,?,''),rozmiar,pliki,podfoldery,duplikaty FROM widok_folderow WHERE sciezka=? OR sciezka LIKE ? ESCAPE '^' ORDER BY sciezka",zrodla,zrodla,Program.Prefiks(zrodla));
+                    Wymagaj(pliki.Count==5&&grupy.Count==2&&grupy.All(g=>Convert.ToInt64(g[2])==2),(upsert?"Upsert":"Rezerwa")+": pięć plików i dwie grupy po dwie kopie");
+                    Wymagaj(pliki.Single(r=>(string)r[0]==@"\film.mp4")[6]==null,(upsert?"Upsert":"Rezerwa")+": zmieniona treść bez starego SHA-256");
+                    zrzuty.Add(Program.Json.Serialize(new object[]{pliki,grupy,foldery}));
+                }
+            });
+        }
+        Wymagaj(zrzuty.Count==2&&zrzuty[0]==zrzuty[1],"Upsert i dotychczasowe zapytania dają identyczny indeks");
+        wyniki.Add("Upsert i rezerwa dla starszego SQLite: identyczny indeks po skanie ze zmianami: OK");
     }
     static void UszkodzonaPamiec(string katalog,List<string> wyniki){
         WProbiePamieci(katalog,"uszkodzona-pamiec",(zrodla,sciezkaPamieci)=>{
