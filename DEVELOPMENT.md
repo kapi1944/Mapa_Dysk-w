@@ -17,7 +17,7 @@ Pracuj wyłącznie w `C:\GitHub\Projects\Mapa_Dysków`. Stary workspace Codexa m
 - Kończ tylko procesy uruchomione przez własny test. Nie zamykaj działającej aplikacji użytkownika.
 - Nie dodawaj Delete, Move, Replace ani Overwrite dla plików użytkownika. Rename ma odrzucać kolizje; tworzenie folderu nie może nadpisywać istniejącej zawartości.
 - Runtime zapisuje bazę i ustawienia we własnym katalogu aplikacji. Launcher publikuje tylko pliki programu, zachowując dane i istniejącą konfigurację.
-- Nie kasuj automatycznie `build`, `release` ani kopii poprzedniego wydania podczas audytu. Mogą zawierać potrzebne materiały diagnostyczne lub dane lokalnej instalacji.
+- Nie kasuj automatycznie `build`, `release` ani kopii poprzedniego wydania podczas audytu. Mogą zawierać potrzebne materiały diagnostyczne lub dane lokalnej instalacji. Wyjątek: runnery testów sprzątają wyłącznie własne katalogi prób (`build\testy\uruchomienie-*`, `build\testy\smoke-*`, `build\testy-launchera\<guid>`) według reguł z [TESTY.md](TESTY.md); zaległe katalogi usuwa `wyczysc-testy.ps1` dopiero po potwierdzeniu.
 
 ## Zasady nowych funkcji
 

@@ -3,10 +3,17 @@
 Testuje kompilację na izolowanej kopii aplikacji pod build\testy.
 .PARAMETER KatalogDocelowy
 Katalog kompilacji do odczytu. Domyślnie build\testy\Release względem repo.
+.PARAMETER ZachowajArtefakty
+Zachowuje katalog próby także po zaliczonych testach (zrzuty, baza, raport).
+Bez tego zaliczona próba jest usuwana od razu, a nieudana zostaje do analizy
+(3 najnowsze nieudane; starsze usuwa kolejne uruchomienie).
 #>
-param([string]$KatalogDocelowy=(Join-Path (Split-Path -Parent $PSScriptRoot) 'build\testy\Release'))
+param([string]$KatalogDocelowy=(Join-Path (Split-Path -Parent $PSScriptRoot) 'build\testy\Release'),[switch]$ZachowajArtefakty)
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'sprzatanie-testow.ps1')
+$zegarProby=[Diagnostics.Stopwatch]::StartNew()
 $katalogAplikacji=[IO.Path]::GetFullPath($KatalogDocelowy)
+$nazwaKonfiguracji=[IO.Path]::GetFileName($katalogAplikacji.TrimEnd('\'))
 $exe=Join-Path $katalogAplikacji 'MapaDyskow.exe'
 if(-not (Test-Path -LiteralPath $exe)){throw 'Najpierw uruchom TEST-LOCAL.ps1 lub buduj.ps1.'}
 $metadaneKompilacji=Join-Path $katalogAplikacji 'kompilacja.json'
@@ -18,6 +25,7 @@ $znacznik=[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().T
 $katalogWynikow=Join-Path (Split-Path -Parent $PSScriptRoot) ('build\testy\uruchomienie-'+$znacznik)
 $katalogProby=Join-Path $katalogWynikow 'aplikacja'
 New-Item -ItemType Directory -Path $katalogProby | Out-Null
+try{
 foreach($nazwa in @('MapaDyskow.exe','MapaDyskow.exe.config')){Copy-Item -LiteralPath (Join-Path $katalogAplikacji $nazwa) -Destination $katalogProby}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'konfiguracja.json') -Destination $katalogProby
 $katalogAplikacji=$katalogProby
@@ -53,5 +61,20 @@ foreach($nazwa in @('01-foldery.png','02-duplikaty.png','03-porownanie.png','04-
 }
 $wynik=[ordered]@{sukces=$true;utc=[DateTime]::UtcNow.ToString('o');liczba_grup=@($fixture.testy).Count;testy=$fixture;indeks=$indeks;katalog_zrzutow=$katalogZrzutow;katalog_zrzutow_operacji=[IO.Path]::GetFullPath($katalogZrzutowOperacji);sha256_exe=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;ograniczenia='Renderowanie nie potwierdza manualnych interakcji, wszystkich kodeków ani wydajności GPU.'}
 [IO.File]::WriteAllText((Join-Path $katalogWynikow 'wyniki.json'),($wynik|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($true))
-Write-Output ('Testy zakończone. Wyniki: '+(Join-Path $katalogWynikow 'wyniki.json'))
+}catch{
+    $bladProby=$_
+    Set-ZnacznikNieudanejProby $katalogWynikow ($bladProby | Out-String)
+    Add-HistoriaTestow 'testy' $false $zegarProby.Elapsed.TotalSeconds ($nazwaKonfiguracji+': '+$bladProby.Exception.Message)
+    Limit-NieudaneProbyTestowe 'testy' 3
+    Write-Warning ('Nieudana próba zostaje do analizy: '+$katalogWynikow)
+    throw
+}
+Add-HistoriaTestow 'testy' $true $zegarProby.Elapsed.TotalSeconds ($nazwaKonfiguracji+': '+$wynik.liczba_grup+' grup testów')
+if($ZachowajArtefakty){
+    Write-Output ('Testy zakończone. Wyniki: '+(Join-Path $katalogWynikow 'wyniki.json'))
+}elseif(Remove-KatalogProbyTestowej $katalogWynikow 'testy'){
+    Write-Output 'Testy zakończone. Zaliczona próba została usunięta (zrzuty zachowasz parametrem -ZachowajArtefakty).'
+}else{
+    Write-Output ('Testy zakończone. Wyniki: '+(Join-Path $katalogWynikow 'wyniki.json'))
+}
 Write-Host ('PASS: '+$wynik.liczba_grup+' grup testów oraz kontrola indeksu i zrzutów GUI/WPF.')

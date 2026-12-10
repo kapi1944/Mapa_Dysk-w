@@ -1,5 +1,7 @@
-﻿param()
+﻿param([switch]$ZachowajArtefakty)
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'sprzatanie-testow.ps1')
+$zegarProby=[Diagnostics.Stopwatch]::StartNew()
 $katalogRepo=Split-Path -Parent $PSScriptRoot
 $katalogProby=Join-Path $katalogRepo ('build\testy\smoke-'+[Guid]::NewGuid().ToString('N'))
 $katalogAplikacji=Join-Path $katalogProby 'aplikacja'
@@ -33,6 +35,7 @@ function Uruchom-Kontrole([string[]]$Argumenty){
         if($proces.ExitCode -ne 0){throw ('Kontrola zakończyła się kodem '+$proces.ExitCode)}
     }finally{$proces.Dispose()}
 }
+try{
 & (Join-Path $PSScriptRoot 'buduj.ps1') -KatalogDocelowy $katalogAplikacji
 foreach($nazwa in @('MapaDyskow.exe','MapaDyskow.exe.config','konfiguracja.json','kompilacja.json','dane','dane\miniatury')){
     if(-not (Test-Path -LiteralPath (Join-Path $katalogAplikacji $nazwa))){throw ('Brakuje: '+$nazwa)}
@@ -61,4 +64,14 @@ if((Get-FileHash -LiteralPath (Join-Path $katalogAplikacji $konfiguracja.plikBaz
 Sprawdz-Uruchomienie
 $wynik=[ordered]@{sukces=$true;katalog=$katalogAplikacji;pusty_start=$true;ponowny_start=$true;pierwszy_skan=$true;build_zachowuje_dane=$true}
 $wynik | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $katalogProby 'wynik.json') -Encoding UTF8
+}catch{
+    $bladProby=$_
+    Set-ZnacznikNieudanejProby $katalogProby ($bladProby | Out-String)
+    Add-HistoriaTestow 'smoke' $false $zegarProby.Elapsed.TotalSeconds $bladProby.Exception.Message
+    Limit-NieudaneProbyTestowe 'smoke' 3
+    if(Test-Path -LiteralPath $katalogProby){Write-Warning ('Nieudana próba zostaje do analizy: '+$katalogProby)}
+    throw
+}
+Add-HistoriaTestow 'smoke' $true $zegarProby.Elapsed.TotalSeconds 'pusty start, ponowny start, pierwszy skan, build zachowuje dane'
+if(-not $ZachowajArtefakty){$null=Remove-KatalogProbyTestowej $katalogProby 'smoke'}
 Write-Output ($wynik | ConvertTo-Json)

@@ -21,6 +21,7 @@ Windows 10/11 x64, .NET Framework 4.8/4.8.1, systemowa biblioteka `winsqlite3.dl
 src/               aplikacja, XAML, konfiguracja wzorcowa, build i testy
 launcher/          kod i skrypty osobnego launchera
 TEST-LOCAL.ps1     pełny pipeline Debug i Release aplikacji
+wyczysc-testy.ps1  sprzątanie zaległych prób testowych (po potwierdzeniu)
 TESTY.md           zakres i ograniczenia testów
 LAUNCHER.md        działanie i testy lokalnego updatera
 DEVELOPMENT.md     zasady dalszej pracy
@@ -62,6 +63,6 @@ Launcher publikuje do `release\MapaDyskow.exe`, a stan zapisuje w `release\stan-
 git diff --check
 ```
 
-Pierwszy skrypt wykonuje Debug build/testy i Release build/testy, w tym WPF, indeks i zrzuty. Drugi sprawdza launcher na kopii źródeł i sztucznych danych. Smoke test buduje świeżą instalację i sprawdza jej uruchomienie. Artefakty pozostają w `build`. Zakres oraz rzeczy wymagające oceny ręcznej opisuje [TESTY.md](TESTY.md).
+Pierwszy skrypt wykonuje Debug build/testy i Release build/testy, w tym WPF, indeks i zrzuty. Drugi sprawdza launcher na kopii źródeł i sztucznych danych. Smoke test buduje świeżą instalację i sprawdza jej uruchomienie. Zaliczone próby są od razu usuwane, nieudane zostają w `build` (3 najnowsze); `-ZachowajArtefakty` zostawia wszystko, a `.\wyczysc-testy.ps1` po potwierdzeniu usuwa zaległe katalogi prób. Zakres oraz rzeczy wymagające oceny ręcznej opisuje [TESTY.md](TESTY.md).
 
 Aktualna wersja Assembly i FileVersion: **1.2.0.0** (`src\AssemblyInfo.cs`). Zasady bezpiecznych zmian: [DEVELOPMENT.md](DEVELOPMENT.md).

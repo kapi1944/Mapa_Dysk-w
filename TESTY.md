@@ -18,7 +18,24 @@ Kompilacje trafiają do `build\testy\Debug` i `build\testy\Release`.
 Każde uruchomienie testów tworzy osobny katalog
 `build\testy\uruchomienie-<czas>-<identyfikator>` z raportem `wyniki.json`,
 kopią aplikacji, bazą, sztucznymi plikami, diagnostyką i zrzutami ekranów.
-Artefakty pozostają do sprawdzenia i są ignorowane przez Git.
+Katalogi są ignorowane przez Git.
+
+## Sprzątanie po testach
+
+- **Zaliczona próba** jest usuwana od razu po zakończeniu runnera. Zostaje
+  jedna linia w `build\testy\historia.csv` (UTC, rodzaj, wynik, czas, opis).
+- **Nieudana próba** zostaje do analizy i dostaje znacznik `NIEUDANY.txt`.
+  Zachowywane są 3 najnowsze nieudane próby danego rodzaju; starsze usuwa
+  kolejne uruchomienie testów.
+- `-ZachowajArtefakty` (w `TEST-LOCAL.ps1`, `src\testuj.ps1`,
+  `src\smoke-test.ps1`, `launcher\testuj-launcher.ps1`) zostawia także
+  zaliczoną próbę, np. żeby obejrzeć zrzuty ekranów.
+- Reguły dotyczą tylko bezpośrednich podkatalogów `build\testy`
+  (`uruchomienie-*`, `smoke-*`) i `build\testy-launchera\<guid>`; wspólne
+  funkcje są w `src\sprzatanie-testow.ps1`. Katalogi bez znacznika, np.
+  sprzed wprowadzenia tych reguł, nie są usuwane automatycznie.
+- `.\wyczysc-testy.ps1` pokazuje zaległe katalogi prób i ich rozmiar, a usuwa
+  je dopiero po wpisaniu `T`. `-TylkoPokaz` tylko wypisuje listę.
 
 Można przetestować już zbudowany Release bez parametrów:
 
