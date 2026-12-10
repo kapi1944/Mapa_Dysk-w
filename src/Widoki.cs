@@ -11,7 +11,7 @@ using System.Windows.Input;
 namespace MapaDyskow {
 public sealed partial class OknoGlowne {
     ListBox kafelki;ComboBox wyborWidoku;HashSet<Wiersz> zaznaczone=new HashSet<Wiersz>();Wiersz kotwica;bool zmianaWidoku;
-    Window oknoPersonalizacji;Slider skalaKafelkow;TextBlock opisSkali;System.Windows.Threading.DispatcherTimer zapisSkali;
+    DataGridTemplateColumn kolumnaPodgladuDuplikatow;FrameworkElement sterowanieMiniatur;Window oknoPersonalizacji;Slider skalaKafelkow;TextBlock opisSkali;System.Windows.Threading.DispatcherTimer zapisSkali;
     void OtworzPersonalizacje(){if(oknoPersonalizacji!=null){oknoPersonalizacji.Activate();return;}oknoPersonalizacji=new OknoWygladu(Okno,PokazWybranyWidok).Okno;oknoPersonalizacji.Closed+=(s,e)=>oknoPersonalizacji=null;oknoPersonalizacji.Show();}
     void PrzygotujKafelki(){
         Kafelki.Wczytaj();wyborWidoku=Kontrolka<ComboBox>("TrybWidoku");wyborWidoku.ItemsSource=new[]{"Duże kafelki","Kompaktowe kafelki","Lista szczegółowa"};
@@ -22,15 +22,22 @@ public sealed partial class OknoGlowne {
         zapisSkali=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromMilliseconds(350)};zapisSkali.Tick+=(s,e)=>{zapisSkali.Stop();Kafelki.Zapisz();};Okno.Closing+=(s,e)=>{if(zapisSkali.IsEnabled){zapisSkali.Stop();Kafelki.Zapisz();}};
         skalaKafelkow.ValueChanged+=(s,e)=>{if(zmianaWidoku)return;var kotwicaSkali=KotwicaWidoczna();double wartosc=Math.Round(e.NewValue);ukladBiezacy.Skala=wartosc;Kafelki.Ustawienia.UkladyFolderow[KluczWidoku()]=ukladBiezacy;if(Convert.ToString(wyborWidoku.SelectedItem)=="Kompaktowe kafelki")Kafelki.Ustawienia.SkalaKompaktowych=wartosc;else Kafelki.Ustawienia.SkalaDuzych=wartosc;PokazWybranyWidok();PrzywrocKotwice(kotwicaSkali);zapisSkali.Stop();zapisSkali.Start();};
         Kontrolka<Button>("Skala75").Click+=(s,e)=>skalaKafelkow.Value=75;Kontrolka<Button>("Skala100").Click+=(s,e)=>skalaKafelkow.Value=100;Kontrolka<Button>("Skala125").Click+=(s,e)=>skalaKafelkow.Value=125;
+        // Miniatury w widokach duplikatów: własny suwak obok sterowania skalą kafelków, Ctrl+kółko nad listą.
+        sterowanieMiniatur=PodgladyMultimediow.Sterowanie();sterowanieMiniatur.Visibility=Visibility.Collapsed;((Panel)Kontrolka<WrapPanel>("SterowanieSkala").Parent).Children.Add(sterowanieMiniatur);
+        PodgladyMultimediow.ZmianaSkali+=skala=>{if(WidokDuplikatow())PodgladyMultimediow.UstawRozmiar(lista,kolumnaPodgladuDuplikatow,skala);};
+        lista.PreviewMouseWheel+=(s,e)=>{if(WidokDuplikatow())PodgladyMultimediow.ObslugaKola(s,e);};
+        // Wyszukiwanie zaawansowane: osobne okno, zakres domyślnie = bieżący folder.
+        var wyszukaj=new Button {Content="Wyszukaj…",ToolTip="Wyszukiwanie zaawansowane: filtry atrybutów i zakresów (Ctrl+Shift+F)"};wyszukaj.Click+=(s,e)=>OtworzWyszukiwanie();((Panel)Kontrolka<Button>("Wyglad").Parent).Children.Insert(0,wyszukaj);
         Kontrolka<Button>("Wyglad").Click+=(s,e)=>OtworzPersonalizacje();lista.SelectionMode=DataGridSelectionMode.Extended;lista.SelectionUnit=DataGridSelectionUnit.FullRow;PrzygotujSzczegoly();
 
     }
+    public OknoWyszukiwania OtworzWyszukiwanie(){var okno=new OknoWyszukiwania(tryb=="Folder"&&!String.IsNullOrEmpty(folder)?folder:null,OtworzFolder);okno.Okno.Owner=Okno;okno.Okno.Show();return okno;}
     string KluczWidoku(){return tryb=="Folder"?folder:"sekcja:"+tryb;}
     void PokazKopie(Wiersz w){if(w.Rodzaj=="plik"&&w.Kopie>1&&!String.IsNullOrEmpty(w.Hash)){sekcje.SelectedItem="Potwierdzone duplikaty";szukaj.Text=w.Hash;strona=0;opoznienie.Stop();OdswiezListe();}else{lista.SelectedItem=w;PorownajWybrany();}}
     void PokazWybranyWidok(){
         if(kafelki==null)return;string widok;if(!Kafelki.Ustawienia.Widoki.TryGetValue(KluczWidoku(),out widok))widok="Lista szczegółowa";
         bool bylaLista=lista.Visibility==Visibility.Visible;zmianaWidoku=true;wyborWidoku.SelectedItem=widok;zmianaWidoku=false;bool listaWidoczna=widok=="Lista szczegółowa"||WidokDuplikatow();lista.Visibility=listaWidoczna?Visibility.Visible:Visibility.Collapsed;kafelki.Visibility=listaWidoczna?Visibility.Collapsed:Visibility.Visible;wyborWidoku.IsEnabled=!WidokDuplikatow();
-        Kontrolka<WrapPanel>("SterowanieSkala").Visibility=listaWidoczna?Visibility.Collapsed:Visibility.Visible;
+        Kontrolka<WrapPanel>("SterowanieSkala").Visibility=listaWidoczna?Visibility.Collapsed:Visibility.Visible;if(sterowanieMiniatur!=null)sterowanieMiniatur.Visibility=WidokDuplikatow()?Visibility.Visible:Visibility.Collapsed;
         if(bylaLista!=listaWidoczna)PokazInformacjeZaznaczenia();if(listaWidoczna){kafelki.ItemsSource=null;return;}bool kompaktowy=widok=="Kompaktowe kafelki";double skala=kompaktowy?Kafelki.Ustawienia.SkalaKompaktowych:Kafelki.Ustawienia.SkalaDuzych;UkladFolderu zapisany;if(!kompaktowy&&Kafelki.Ustawienia.UkladyFolderow.TryGetValue(KluczWidoku(),out zapisany))skala=zapisany.Skala;skala=Double.IsNaN(skala)?100:Math.Max(70,Math.Min(140,skala));zmianaWidoku=true;skalaKafelkow.Value=skala;opisSkali.Text=skala.ToString("0")+"%";zmianaWidoku=false;
         double dostepna=Math.Max(100,kafelki.ActualWidth-22),docelowa=(kompaktowy?160:210)*skala/100;int kolumny=Math.Max(1,(int)(dostepna/(docelowa+10)));double szerokosc=.85*(dostepna/kolumny-10)+.15*Math.Min(docelowa,dostepna/kolumny-10);var rzedy=new List<DaneRzedu>();for(int i=0;i<ostatnie.Count;i+=kolumny)rzedy.Add(new DaneRzedu {Elementy=ostatnie.GetRange(i,Math.Min(kolumny,ostatnie.Count-i)),Kompaktowy=kompaktowy,Szerokosc=szerokosc,Klik=ZaznaczKafelek,Otworz=OtworzElement,Kopie=PokazKopie,Zaznaczony=w=>zaznaczone.Contains(w)});kafelki.ItemsSource=rzedy;
     }

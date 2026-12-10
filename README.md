@@ -8,6 +8,7 @@ Lokalna aplikacja Windows/WPF do przeglądania folderów i analizy miejsca na dy
 
 - **Explorer:** system plików określa aktualną bezpośrednią zawartość folderu, również pliki spoza indeksu. Filtry i stronicowanie sterują prezentacją. F5 odczytuje tylko bieżący folder, bez rekursywnego skanu i hashowania.
 - **Analysis:** SQLite przechowuje wyniki jawnego skanowania: rozmiary rekursywne, oznaczenia analityczne, hashe i duplikaty. Historyczny indeks może być nieaktualny; nie rozstrzyga o istnieniu plików w zwykłym folderze.
+- **Wyszukiwanie zaawansowane** (przycisk „Wyszukaj…”, Ctrl+Shift+F): przegląda bieżący stan wybranych dysków/folderów, filtruje po nazwie, ścieżce, rozszerzeniu, rodzaju, rozmiarze, datach, atrybutach i duplikatach (warunki I/LUB), sortuje kliknięciem nagłówka i eksportuje CSV. Tylko odczyt.
 - **Panel informacji:** niezależny od Ikon/Szczegółów. Metadane zaznaczonego elementu są pobierane asynchronicznie, z anulowaniem i cache. Panel nie uruchamia pełnych skanów ani hashowania.
 
 Szczegóły modułów i zależności: [ARCHITECTURE.md](ARCHITECTURE.md).

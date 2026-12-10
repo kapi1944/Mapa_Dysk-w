@@ -48,6 +48,14 @@ kolumny oraz wirtualizację 100000 modeli. Runner sprawdza też obecność
 
 Próba na 210 sztucznych plikach zaczyna się bez `dane\hashe.sqlite`. Anuluje skan w połowie obliczania SHA-256, po sprawdzeniu zapisu partii z osobnego połączenia. Weryfikuje rollback indeksu, zapis ostatniej niepełnej partii oraz liczniki próbek i SHA-256 przy kolejnym skanie. Zmiana treści przy tym samym rozmiarze i przesunięciu czasu modyfikacji o 0,5 ms wymusza odczyt zmienionego pliku. Osobna próba z uszkodzonym `hashe.sqlite` sprawdza przeliczenie hashy, integralność indeksu i poprawną grupę duplikatów. Dotychczasowy test rollbacku pozostaje w zestawie.
 
+## Podglądy w trybie duplikatów
+
+`TestyPodgladow.cs` (etap `--testy`): ograniczenia skali, Ctrl+kółko, progi dekodowania, zapis skali w `wyglad.json` (także stary plik bez pola), zdarzenie zmiany skali. Miniatura sztucznego PNG: zamrożenie, cache RAM, unieważnienie po zmianie pliku, anulowanie, brak pliku i 320 uszkodzonych plików (limit cache). Przebieg audio: sztuczny WAV 2 s (sekunda ciszy, sekunda tonu 440 Hz) dekodowany przez Media Foundation musi dać ciszę w pierwszej i wysoką amplitudę w drugiej połowie; uszkodzony MP3 zwraca brak podglądu bez wyjątku. Kadr filmu zależy od kodeków i obsługi miniatur Windows, więc nie jest wymagany w teście.
+
+## Wyszukiwanie zaawansowane
+
+`TestyWyszukiwania.cs` (etap `--testy`) buduje własne drzewo plików z ustawionymi datami utworzenia/modyfikacji i atrybutem ukrytym. Sprawdza: zdjęcia > 1 KB, filmy utworzone 2024-03-01–2024-06-20, włączny koniec zakresu dat, frazę w nazwie i rodzaj „Folder lub Tekst”, tryb LUB z rozszerzeniami i wzorcem, atrybut, rozmiar „między” w MB, brak podfolderów, pomijanie i opcjonalne włączenie folderów systemowych, zakresy zagnieżdżone bez podwójnych wyników, komunikaty błędnych warunków, sortowanie (naturalne nazwy, rozmiar, data), anulowanie, limit, zapis warunków w `wyglad.json`, CSV oraz warunek duplikatu i rozmiar folderu z indeksu testowego. `--zrzuty` zapisuje `04-wyszukiwanie.png`.
+
 ## Eksplorator i Panel informacji
 
 Audyt przed dokończeniem: odczyt folderu z systemu plików, F5 bez rekursji,

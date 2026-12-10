@@ -22,11 +22,13 @@ public sealed class Wyglad {
     public List<UkladKolumn> Kolumny=new List<UkladKolumn>(); public Dictionary<string,UkladFolderu> UkladyFolderow=new Dictionary<string,UkladFolderu>(StringComparer.OrdinalIgnoreCase); public bool FolderyNaPoczatku=true; public bool PanelSzczegolow=true; public double SzerokoscPanelu=360; public Dictionary<string,bool> SekcjePanelu=new Dictionary<string,bool>();
     public Dictionary<string,string> KluczeMiniatur=new Dictionary<string,string>();
     public double SkalaDuzych {get;set;} public double SkalaKompaktowych {get;set;}
+    public double SkalaMiniaturDuplikatow {get;set;}
+    public KryteriaWyszukiwania OstatnieWyszukiwanie {get;set;}
     public bool ProfileZainicjalizowane {get;set;}
     public string Preset {get;set;} public string TrybFolderow {get;set;} public string KolorFolderow {get;set;} public bool OsobneProfile {get;set;}
     public ProfilPlytki Wspolny {get;set;} public Dictionary<string,ProfilPlytki> Profile {get;set;} public Dictionary<string,string> Widoki {get;set;}
     public Dictionary<string,string> KoloryKategorii {get;set;} public Dictionary<string,string> KoloryTagow {get;set;}
-    public Wyglad(){SkalaDuzych=100;SkalaKompaktowych=100;Preset="Windows Fluent";TrybFolderow="Systemowy / domyślny";KolorFolderow="#D6A84B";Wspolny=new ProfilPlytki();Profile=new Dictionary<string,ProfilPlytki>();Widoki=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);KoloryKategorii=new Dictionary<string,string>();KoloryTagow=new Dictionary<string,string>();foreach(string typ in new[]{"Folder","Film","Zdjęcie","Dokument","Archiwum","Audio","System"}){Profile[typ]=new ProfilPlytki();KoloryKategorii[typ]=typ=="Film"?"#4D95BB":typ=="Zdjęcie"?"#69A99D":typ=="Archiwum"?"#A78DC5":"#D6A84B";}KoloryTagow["ZGRYW TELEFONU"]="#69A99D";KoloryTagow["BACKUP"]="#A78DC5";KoloryTagow["STARE DANE"]="#BB9D70";}
+    public Wyglad(){SkalaDuzych=100;SkalaKompaktowych=100;SkalaMiniaturDuplikatow=96;Preset="Windows Fluent";TrybFolderow="Systemowy / domyślny";KolorFolderow="#D6A84B";Wspolny=new ProfilPlytki();Profile=new Dictionary<string,ProfilPlytki>();Widoki=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);KoloryKategorii=new Dictionary<string,string>();KoloryTagow=new Dictionary<string,string>();foreach(string typ in new[]{"Folder","Film","Zdjęcie","Dokument","Archiwum","Audio","System"}){Profile[typ]=new ProfilPlytki();KoloryKategorii[typ]=typ=="Film"?"#4D95BB":typ=="Zdjęcie"?"#69A99D":typ=="Archiwum"?"#A78DC5":"#D6A84B";}KoloryTagow["ZGRYW TELEFONU"]="#69A99D";KoloryTagow["BACKUP"]="#A78DC5";KoloryTagow["STARE DANE"]="#BB9D70";}
     public ProfilPlytki Dla(string typ){if(typ=="Arkusz")typ="Dokument";return OsobneProfile&&Profile.ContainsKey(typ)?Profile[typ]:Wspolny;}
 }
 public sealed class MetadaneKafelka {

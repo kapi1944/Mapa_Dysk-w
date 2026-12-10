@@ -2,6 +2,22 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.2.0.0**; poniższe etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-12-04 — wyszukiwanie zaawansowane
+
+- Nowe okno **Wyszukiwanie zaawansowane** (przycisk „Wyszukaj…” lub Ctrl+Shift+F; zakres domyślnie = bieżący folder). Zakres: wiele dysków i folderów, z podfolderami lub bez, opcjonalnie z folderami systemowymi.
+- Warunki łączone „wszystkie (I)” albo „dowolny (LUB)”: nazwa i ścieżka (zawiera / nie zawiera / zaczyna się / kończy się / równa / wzorzec `* ?` / wyrażenie regularne), rozszerzenie, rodzaj (wielokrotny wybór, m.in. Folder, Zdjęcie, Film, Audio, Dokument, Tekst), rozmiar (większy / mniejszy / między, B–TB), daty utworzenia, modyfikacji i dostępu (między włącznie / po / przed / w ostatnich N dniach), atrybuty pliku oraz „w grupie potwierdzonych duplikatów”.
+- Wyniki: sortowanie kliknięciem nagłówka (ponowne kliknięcie odwraca kierunek; nazwy sortowane naturalnie jak w Eksploratorze), dwuklik otwiera folder w Mapie Dysków albo plik w domyślnym programie, menu kontekstowe, eksport CSV, podsumowanie liczby i rozmiaru.
+- Przeszukiwany jest system plików (nie indeks), bez przechodzenia przez linki/junction, z anulowaniem (Zatrzymaj / Esc) i limitem 200 000 wyników. Rozmiar folderu i informacja o duplikacie pochodzą z indeksu ostatniego skanu. Ostatnie warunki zapisują się w `wyglad.json`.
+- Testy: `TestyWyszukiwania.cs`; zrzut `04-wyszukiwanie.png` w etapie `--zrzuty`.
+
+## 2026-12-04 — miniatury w trybie duplikatów
+
+- Widoki „Potwierdzone duplikaty” i „Potencjalnie odzyskiwane miejsce” oraz okno porównania lokalizacji mają kolumnę **Podgląd**: miniatura zdjęcia, kadr filmu (obsługa miniatur Windows) albo przebieg (waveform) pliku audio. Pozostałe typy i foldery pokazują ikonę.
+- Wielkość miniatur 40–320 px: suwak „Miniatury” z przyciskami S/M/L oraz Ctrl + kółko myszy nad listą. Ustawienie jest wspólne dla głównego okna i okien porównania i zapisuje się w `wyglad.json` (`SkalaMiniaturDuplikatow`, domyślnie 96 px).
+- Panel szczegółów grupy duplikatów pokazuje większy podgląd zawartości.
+- Przebieg audio dekoduje Media Foundation (bez nowych zależności): pliki do 8 min w całości, dłuższe przez próbkowanie 180 punktów. Podglądy powstają tylko dla widocznych wierszy, w tle, z anulowaniem; pamięć RAM do 300 wpisów, unieważnianie po zmianie rozmiaru lub daty pliku. Pliki offline/w chmurze nie są pobierane dla podglądu.
+- Testy: `TestyPodgladow.cs` (skala, cache, miniatura PNG, sztuczny WAV: cisza + ton, uszkodzone pliki).
+
 ## 2026-11-29 — trwała pamięć hashy
 
 - Skaner ponownie używa próbek i SHA-256 z `dane\hashe.sqlite` dla tej samej ścieżki, rozmiaru i czasu modyfikacji. Wyniki obliczeń zapisuje partiami na osobnym połączeniu SQLite.
