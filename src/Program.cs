@@ -101,7 +101,7 @@ public sealed partial class OknoGlowne {
         Kontrolka<Button>("PorownajWybrane").Click+=(s,e)=>PorownajWybrany();Kontrolka<Button>("Odswiez").Click+=(s,e)=>OknoSkanowania();
         Okno.SourceInitialized+=(s,e)=>{int wartosc=1;try{DwmSetWindowAttribute(new WindowInteropHelper(Okno).Handle,20,ref wartosc,4);}catch{}};
         Okno.Closing+=(s,e)=>{if(zajety){if(MessageBox.Show("Przerwać skan i zamknąć aplikację? Nieukończony zakres zostanie wycofany w indeksie.","Trwa skan",MessageBoxButton.YesNo)!=MessageBoxResult.Yes){e.Cancel=true;return;}if(anulowanie!=null)anulowanie.Cancel();}};
-        PrzygotujKafelki();ZaladujDyski();PrzygotujNawigacje();gotowe=true;sekcje.SelectedIndex=0;
+        PrzygotujKafelki();ZaladujDyski();PrzygotujNawigacje();PrzygotujMiejsceAplikacji();gotowe=true;sekcje.SelectedIndex=0;
     }
     T Kontrolka<T>(string nazwa) where T:class{return Okno.FindName(nazwa) as T;}
     public void OtworzFolder(string sciezka){Nawiguj(sciezka);}

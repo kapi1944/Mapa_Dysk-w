@@ -21,6 +21,7 @@ public static class TestySkanera {
         SzybszySha(katalog,wyniki);
         PamiecPolecen(katalog,wyniki);
         UpsertIRezerwa(katalog,wyniki);
+        MiejsceIPorzadki(katalog,wyniki);
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);
@@ -238,6 +239,34 @@ public static class TestySkanera {
         }
         Wymagaj(zrzuty.Count==2&&zrzuty[0]==zrzuty[1],"Upsert i dotychczasowe zapytania dają identyczny indeks");
         wyniki.Add("Upsert i rezerwa dla starszego SQLite: identyczny indeks po skanie ze zmianami: OK");
+    }
+    // Etap 1.7: liczenie miejsca plików aplikacji i czyszczenie tylko własnych plików pomocniczych.
+    internal static void MiejsceIPorzadki(string katalog,List<string> wyniki){
+        string aplikacja=Path.Combine(katalog,"miejsce-aplikacji"),dane=Path.Combine(aplikacja,"dane"),miniatury=Path.Combine(dane,"miniatury"),indeks=Path.Combine(dane,"indeks.sqlite");
+        Directory.CreateDirectory(miniatury);Baza.UtworzPustyIndeks(indeks);
+        string obcy=Path.Combine(miniatury,"moje-zdjecie.png"),pomiary=Path.Combine(dane,"pomiary-skanu.csv"),hashe=Path.Combine(dane,"hashe.sqlite");
+        for(int numer=0;numer<3;numer++){string nazwa=new string((char)('A'+numer),64)+".png";File.WriteAllBytes(Path.Combine(miniatury,nazwa),new byte[1000]);if(numer==0)File.WriteAllText(Path.Combine(miniatury,nazwa+".json"),"[1,2]");}
+        File.WriteAllBytes(obcy,new byte[500]);File.WriteAllText(pomiary,"utc;zakres");File.WriteAllBytes(hashe,new byte[4096]);File.WriteAllBytes(hashe+"-journal",new byte[512]);
+        File.WriteAllText(Path.Combine(aplikacja,"bledy.log"),"log");
+        using(var otwarte=new Baza(indeks,true)){
+            otwarte.Wykonaj("PRAGMA journal_mode=WAL");
+            otwarte.Wykonaj("BEGIN IMMEDIATE");for(int numer=0;numer<2000;numer++)otwarte.Wykonaj("INSERT INTO zdarzenia VALUES(?,?,?)","sciezka-"+numer,"proba",new string('x',200));otwarte.Wykonaj("COMMIT");
+            var pozycje=MiejsceAplikacji.Policz(aplikacja,indeks).ToDictionary(p=>p.Klucz);
+            Wymagaj(pozycje["miniatury"].Pliki==4&&pozycje["miniatury"].Bajty==3000+5,"Miniatury: tylko pliki o nazwie skrótu, bez cudzego obrazu");
+            Wymagaj(pozycje["hashe"].Pliki==2&&pozycje["hashe"].Bajty==4096+512,"Pamięć hashy z plikiem roboczym");
+            Wymagaj(pozycje["dziennik"].Bajty>0&&pozycje["indeks"].Pliki==1&&pozycje["logi"].Pliki==1&&pozycje["pomiary"].Pliki==1,"Dziennik, indeks, logi i pomiary są liczone");
+            Wymagaj(pozycje["razem"].Bajty>=pozycje.Values.Where(p=>p.Klucz!="razem").Sum(p=>p.Bajty),"Całość obejmuje wszystkie pozycje");
+            Wymagaj(MiejsceAplikacji.ZwinDziennikIndeksu(indeks),"Zwinięcie dziennika przy otwartym, bezczynnym połączeniu");
+            Wymagaj(!File.Exists(indeks+"-wal")||new FileInfo(indeks+"-wal").Length==0,"Plik -wal ma zero bajtów");
+            Wymagaj(Liczba(otwarte,"SELECT count(*) FROM zdarzenia")==2000,"Zwinięcie nie traci danych");
+        }
+        var miniaturyUsuniete=MiejsceAplikacji.WyczyscMiniatury(aplikacja);
+        Wymagaj(miniaturyUsuniete.Pliki==4&&File.Exists(obcy)&&Directory.GetFiles(miniatury).Length==1,"Czyszczenie miniatur nie dotyka innych plików");
+        var hasheUsuniete=MiejsceAplikacji.WyczyscPamiecHashy(aplikacja);
+        Wymagaj(hasheUsuniete.Pliki==2&&!File.Exists(hashe)&&!File.Exists(hashe+"-journal"),"Czyszczenie pamięci hashy");
+        using(var baza=new Baza(indeks,false))Wymagaj((string)baza.Wartosc("PRAGMA quick_check")=="ok"&&Liczba(baza,"SELECT count(*) FROM zdarzenia")==2000,"Indeks nietknięty po czyszczeniu");
+        Wymagaj(File.Exists(pomiary)&&File.Exists(Path.Combine(aplikacja,"bledy.log")),"Pomiary i logi nie są usuwane");
+        wyniki.Add("Miejsce aplikacji: liczenie, zwinięcie dziennika, czyszczenie miniatur i pamięci hashy bez ruszania indeksu: OK");
     }
     static void UszkodzonaPamiec(string katalog,List<string> wyniki){
         WProbiePamieci(katalog,"uszkodzona-pamiec",(zrodla,sciezkaPamieci)=>{

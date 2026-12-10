@@ -49,6 +49,8 @@ public static class Kafelki {
     static readonly Dictionary<string,MetadaneKafelka> pamiec=new Dictionary<string,MetadaneKafelka>();
     static readonly Queue<string> kolejnosc=new Queue<string>();
     static int zapisaneMiniatury=-1;
+    // Po wyczyszczeniu miniatur (okno Miejsce) licznik limitu 5000 jest liczony od nowa przy następnym zapisie.
+    public static void ZapomnijLicznikMiniatur(){lock(blokada)zapisaneMiniatury=-1;}
     static bool RezerwujMiniature(string katalog){lock(blokada){if(zapisaneMiniatury<0)zapisaneMiniatury=Directory.EnumerateFiles(katalog,"*.png").Take(5000).Count();if(zapisaneMiniatury>=5000)return false;zapisaneMiniatury++;return true;}}
     public static void Wczytaj(){string sciezka=Path.Combine(Program.Katalog,"wyglad.json");if(File.Exists(sciezka)){try{Ustawienia=Program.Json.Deserialize<Wyglad>(File.ReadAllText(sciezka));Ustawienia.Widoki=new Dictionary<string,string>(Ustawienia.Widoki,StringComparer.OrdinalIgnoreCase);Ustawienia.UkladyFolderow=new Dictionary<string,UkladFolderu>(Ustawienia.UkladyFolderow??new Dictionary<string,UkladFolderu>(),StringComparer.OrdinalIgnoreCase);if(Ustawienia.SekcjePanelu==null)Ustawienia.SekcjePanelu=new Dictionary<string,bool>();if(Ustawienia.Kolumny==null)Ustawienia.Kolumny=new List<UkladKolumn>();if(Ustawienia.OsobneProfile)Ustawienia.ProfileZainicjalizowane=true;}catch{Ustawienia=new Wyglad();}}}
     public static void Zapisz(){File.WriteAllText(Path.Combine(Program.Katalog,"wyglad.json"),Program.Json.Serialize(Ustawienia),System.Text.Encoding.UTF8);}
