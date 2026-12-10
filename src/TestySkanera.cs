@@ -19,6 +19,7 @@ public static class TestySkanera {
         UszkodzonaPamiec(katalog,wyniki);
         DziennikIPomiar(katalog,wyniki);
         SzybszySha(katalog,wyniki);
+        PamiecPolecen(katalog,wyniki);
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);
@@ -170,6 +171,38 @@ public static class TestySkanera {
         Wymagaj(Skaner.ObliczSkrot(duzy,CancellationToken.None)==wzorzec,"SHA256Cng i SHA256Managed dają ten sam skrót dużego pliku");
         Wymagaj(Skaner.ObliczProbke(abc,3,CancellationToken.None)=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","Próbka małego pliku to SHA-256 całej treści");
         wyniki.Add("SHA256Cng: wektory wzorcowe i zgodność z dotychczasowym skrótem: OK");
+    }
+    // Etap 1.5: ponowne użycie przygotowanych poleceń — poprawne wyniki, błędy, limit pamięci i brak zostawionych blokad.
+    internal static void PamiecPolecen(string katalog,List<string> wyniki){
+        string plik=Path.Combine(katalog,"pamiec-polecen.sqlite");
+        var zegar=System.Diagnostics.Stopwatch.StartNew();
+        using(var baza=new Baza(plik,true)){
+            baza.Wykonaj("PRAGMA journal_mode=WAL");
+            baza.Wykonaj("CREATE TABLE t(id INTEGER PRIMARY KEY,wartosc TEXT UNIQUE,liczba REAL)");
+            baza.Wykonaj("BEGIN IMMEDIATE");
+            for(int numer=0;numer<20000;numer++)baza.Wykonaj("INSERT INTO t(wartosc,liczba) VALUES(?,?)","w"+numer,numer/2.0);
+            baza.Wykonaj("COMMIT");
+            long czasWstawiania=zegar.ElapsedMilliseconds;
+            Wymagaj(Liczba(baza,"SELECT count(*) FROM t")==20000&&Convert.ToDouble(baza.Wartosc("SELECT liczba FROM t WHERE wartosc=?","w7"))==3.5,"Ponownie użyte polecenie zapisuje każdy wiersz z własnymi parametrami");
+            bool blad=false;try{baza.Wykonaj("INSERT INTO t(wartosc,liczba) VALUES(?,?)","w5",1.0);}catch(InvalidOperationException){blad=true;}
+            Wymagaj(blad,"Naruszenie UNIQUE nadal zgłasza błąd");
+            baza.Wykonaj("INSERT INTO t(wartosc,liczba) VALUES(?,?)",null,null);
+            Wymagaj(Liczba(baza,"SELECT count(*) FROM t WHERE wartosc IS NULL AND liczba IS NULL")==1,"Po błędzie to samo polecenie działa, a parametry nie przechodzą z poprzedniego wywołania");
+            bool bladSkladni=false;try{baza.Wykonaj("SELEKT 1");}catch(InvalidOperationException){bladSkladni=true;}
+            Wymagaj(bladSkladni,"Błąd składni nadal zgłasza wyjątek");
+            for(int numer=0;numer<200;numer++)baza.Wartosc("SELECT "+numer);
+            Wymagaj(baza.LiczbaZapamietanychPolecen<=64,"Liczba zapamiętanych poleceń ma górny limit");
+            Wymagaj(baza.Zapytaj("SELECT id FROM t ORDER BY id").Count==20001,"Odczyt wielu wierszy");
+            using(var druga=new Baza(plik,true)){
+                var punkt=druga.Zapytaj("PRAGMA wal_checkpoint(TRUNCATE)");
+                Wymagaj(Convert.ToInt64(punkt[0][0])==0,"Zapamiętane polecenia nie trzymają otwartej transakcji odczytu");
+                druga.Wykonaj("INSERT INTO t(wartosc) VALUES('z-drugiego-polaczenia')");
+            }
+            Wymagaj(Liczba(baza,"SELECT count(*) FROM t")==20002,"Pierwsze połączenie widzi zapis drugiego");
+            wyniki.Add("Pamięć przygotowanych poleceń: 20 000 wstawień w "+czasWstawiania+" ms, błędy, limit i brak blokad: OK");
+        }
+        File.Delete(plik);File.Delete(plik+"-wal");File.Delete(plik+"-shm");
+        Wymagaj(!File.Exists(plik),"Zamknięcie połączenia zwalnia plik bazy");
     }
     static void UszkodzonaPamiec(string katalog,List<string> wyniki){
         WProbiePamieci(katalog,"uszkodzona-pamiec",(zrodla,sciezkaPamieci)=>{

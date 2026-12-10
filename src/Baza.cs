@@ -47,6 +47,8 @@ public sealed class Baza : IDisposable {
     [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_bind_null(IntPtr instrukcja,int indeks);
     [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_step(IntPtr instrukcja);
     [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_finalize(IntPtr instrukcja);
+    [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_reset(IntPtr instrukcja);
+    [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_clear_bindings(IntPtr instrukcja);
     [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_column_count(IntPtr instrukcja);
     [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern int sqlite3_column_type(IntPtr instrukcja,int indeks);
     [DllImport("winsqlite3.dll", CallingConvention=CallingConvention.Cdecl)] static extern long sqlite3_column_int64(IntPtr instrukcja,int indeks);
@@ -64,11 +66,22 @@ public sealed class Baza : IDisposable {
         Wykonaj("PRAGMA temp_store=MEMORY");
         if(!zapis)Wykonaj("PRAGMA query_only=ON");
     }
+    // Przygotowane polecenia są zapamiętywane w połączeniu i używane ponownie (reset + clear_bindings),
+    // zamiast kompilować ten sam SQL przy każdym wierszu skanu. Po każdym użyciu polecenie jest resetowane,
+    // więc nie zostaje otwarta transakcja odczytu. Ponad limit polecenia są jednorazowe, jak wcześniej.
+    const int LimitPolecen=64;
+    readonly Dictionary<string,IntPtr> polecenia=new Dictionary<string,IntPtr>(StringComparer.Ordinal);
+    internal int LiczbaZapamietanychPolecen{get{return polecenia.Count;}}
     public List<object[]> Zapytaj(string sql,params object[] argumenty) {
-        IntPtr instrukcja=IntPtr.Zero;
+        IntPtr instrukcja;bool zapamietana=polecenia.TryGetValue(sql,out instrukcja);
         try {
-            byte[] tekst=Utf8(sql);int wynik=sqlite3_prepare_v2(uchwyt,tekst,tekst.Length,out instrukcja,IntPtr.Zero);
-            if(wynik!=0)throw new InvalidOperationException(Blad());
+            int wynik;
+            if(zapamietana)sqlite3_clear_bindings(instrukcja);
+            else{
+                byte[] tekst=Utf8(sql);wynik=sqlite3_prepare_v2(uchwyt,tekst,tekst.Length,out instrukcja,IntPtr.Zero);
+                if(wynik!=0)throw new InvalidOperationException(Blad());
+                if(instrukcja!=IntPtr.Zero&&polecenia.Count<LimitPolecen){polecenia[sql]=instrukcja;zapamietana=true;}
+            }
             for(int i=0;i<argumenty.Length;i++) {
                 object wartosc=argumenty[i]; int kod;
                 if(wartosc==null)kod=sqlite3_bind_null(instrukcja,i+1);
@@ -87,10 +100,10 @@ public sealed class Baza : IDisposable {
                 wiersze.Add(wiersz);
             }
             if(wynik!=101)throw new InvalidOperationException(Blad());return wiersze;
-        } finally { if(instrukcja!=IntPtr.Zero)sqlite3_finalize(instrukcja); }
+        } finally { if(instrukcja!=IntPtr.Zero){if(zapamietana)sqlite3_reset(instrukcja);else sqlite3_finalize(instrukcja);} }
     }
     public void Wykonaj(string sql,params object[] argumenty){ Zapytaj(sql,argumenty); }
     public object Wartosc(string sql,params object[] argumenty){var wynik=Zapytaj(sql,argumenty);return wynik.Count==0?null:wynik[0][0];}
-    public void Dispose(){if(uchwyt!=IntPtr.Zero){sqlite3_close_v2(uchwyt);uchwyt=IntPtr.Zero;}}
+    public void Dispose(){foreach(IntPtr instrukcja in polecenia.Values)sqlite3_finalize(instrukcja);polecenia.Clear();if(uchwyt!=IntPtr.Zero){sqlite3_close_v2(uchwyt);uchwyt=IntPtr.Zero;}}
 }
 }
