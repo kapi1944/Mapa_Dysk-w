@@ -29,6 +29,8 @@ Cache zatwierdza partie po 100 obliczonych wartości oraz końcową niepełną p
 | `PanelInformacji.cs` | Niezależny panel pliku/folderu/dysku/multi-select; szerokość i sekcje. Async, ograniczona równoległość, anulowanie i cache metadanych. Korzysta z Baza, Kafelki, MetadaneWindows i OperacjePlikowe; nie skanuje rekursywnie ani nie hashuje przy zaznaczeniu. |
 | `OperacjePlikowe.cs` | Walidacja nazw, tworzenie folderu i rename bez nadpisywania celu; aktualizacja ścieżek indeksu i zdarzenia dla UI. F5 jest oddzielony od skanu analitycznego. |
 | `MetadaneWindows.cs` | COM/property store i Windows shell: lekkie właściwości, metadane multimediów i miniatury. Dostępność pól zależy od pliku i handlerów systemowych. |
+| `PodgladyMultimediow.cs` | Podglądy w trybie duplikatów: kolumna `MiniaturaPozycji`, suwak skali, cache RAM, miniatury Shell/WIC i przebieg audio przez Media Foundation (`FalaAudio`). Korzysta z MetadaneWindows, Kafelki (skala w `wyglad.json`) i Baza (reprezentant grupy). |
+| `Wyszukiwanie.cs` | Wyszukiwanie zaawansowane: `KryteriaWyszukiwania`/`WarunekWyszukiwania` (zapisywane w `wyglad.json`), silnik `Wyszukiwarka` (enumeracja systemu plików w jawnym zakresie, predykat z warunków, sortowanie, CSV), `ZrodloIndeksu` (duplikaty i rozmiary folderów z Baza, tylko odczyt) oraz okno `OknoWyszukiwania`. Otwierane z `OknoGlowne` (Widoki/Nawigacja). |
 | `Wyglad.cs` | Okno personalizacji `OknoWygladu` z podglądem; edytuje profile Kafelki i zapisuje wygląd. |
 | `Interfejs.xaml` | Zasoby, style i kontrolki głównego interfejsu, osadzane przez builder w EXE. |
 

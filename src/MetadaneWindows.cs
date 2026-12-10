@@ -12,6 +12,32 @@ public static class MetadaneWindows {
             var obraz=Imaging.CreateBitmapSourceFromHBitmap(bitmapa,IntPtr.Zero,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());obraz.Freeze();return obraz;
         }catch(COMException){return null;}finally{if(bitmapa!=IntPtr.Zero)ZwolnijBitmapę(bitmapa);if(fabryka!=null)Marshal.ReleaseComObject(fabryka);}
     }
+    // Miniatura z obsługi Shell (SIIGBF_THUMBNAILONLY): generuje kadr filmu / podgląd zdjęcia z uwzględnieniem orientacji EXIF.
+    // Zwraca null, gdy dla pliku nie ma obsługi miniatur (wtedy UI zostaje przy ikonie typu).
+    public static BitmapSource PobierzMiniatureShell(string sciezka,int rozmiar){
+        FabrykaObrazow fabryka=null;IntPtr bitmapa=IntPtr.Zero;int com=UruchomCom(IntPtr.Zero,0);
+        try{Guid id=typeof(FabrykaObrazow).GUID;if(UtworzElement(sciezka,IntPtr.Zero,ref id,out fabryka)<0||fabryka==null||fabryka.PobierzObraz(new RozmiarObrazu {Szerokosc=rozmiar,Wysokosc=rozmiar},0x8,out bitmapa)<0||bitmapa==IntPtr.Zero)return null;
+            return BitmapaZAlfa(bitmapa);
+        }catch(COMException){return null;}finally{if(bitmapa!=IntPtr.Zero)ZwolnijBitmapę(bitmapa);if(fabryka!=null)Marshal.ReleaseComObject(fabryka);if(com>=0)ZakonczCom();}
+    }
+    // CreateBitmapSourceFromHBitmap gubi przezroczystość (czarne tło PNG). Dla 32-bitowej sekcji DIB kopiujemy piksele z alfą.
+    static BitmapSource BitmapaZAlfa(IntPtr bitmapa){
+        var sekcja=new SekcjaDib();int rozmiarSekcji=Marshal.SizeOf(typeof(SekcjaDib));
+        if(PobierzObiekt(bitmapa,rozmiarSekcji,ref sekcja)==rozmiarSekcji&&sekcja.Bity==32&&sekcja.Dane!=IntPtr.Zero&&sekcja.Szerokosc>0&&sekcja.Wysokosc>0){
+            int szerokosc=sekcja.Szerokosc,wysokosc=sekcja.Wysokosc,krok=sekcja.BajtyWiersza;var piksele=new byte[krok*wysokosc];Marshal.Copy(sekcja.Dane,piksele,0,piksele.Length);
+            if(sekcja.NaglowekWysokosc>0){var wiersz=new byte[krok];for(int g=0,d=wysokosc-1;g<d;g++,d--){Buffer.BlockCopy(piksele,g*krok,wiersz,0,krok);Buffer.BlockCopy(piksele,d*krok,piksele,g*krok,krok);Buffer.BlockCopy(wiersz,0,piksele,d*krok,krok);}}
+            bool alfa=false;for(int i=3;i<piksele.Length;i+=4)if(piksele[i]!=0){alfa=true;break;}
+            var obraz=BitmapSource.Create(szerokosc,wysokosc,96,96,alfa?System.Windows.Media.PixelFormats.Pbgra32:System.Windows.Media.PixelFormats.Bgr32,null,piksele,krok);obraz.Freeze();return obraz;
+        }
+        var zwykly=Imaging.CreateBitmapSourceFromHBitmap(bitmapa,IntPtr.Zero,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());zwykly.Freeze();return zwykly;
+    }
+    // DIBSECTION = BITMAP + BITMAPINFOHEADER + pola masek + uchwyt sekcji.
+    [StructLayout(LayoutKind.Sequential)] struct SekcjaDib {
+        public int Typ,Szerokosc,Wysokosc,BajtyWiersza;public ushort Plaszczyzny,Bity;public IntPtr Dane;
+        public uint NaglowekRozmiar;public int NaglowekSzerokosc,NaglowekWysokosc;public ushort NaglowekPlaszczyzny,NaglowekBity;public uint Kompresja,RozmiarDanych,PikseleX,PikseleY,Kolory,WazneKolory;
+        public uint MaskaR,MaskaG,MaskaB;public IntPtr Sekcja;public uint Przesuniecie;
+    }
+    [DllImport("gdi32.dll",EntryPoint="GetObjectW")]static extern int PobierzObiekt(IntPtr obiekt,int rozmiar,ref SekcjaDib bufor);
     [StructLayout(LayoutKind.Sequential)] struct RozmiarObrazu {public int Szerokosc,Wysokosc;}
     [StructLayout(LayoutKind.Sequential,Pack=4)] struct KluczWlasciwosci {public Guid Format;public uint Id;}
     [StructLayout(LayoutKind.Explicit,Size=24)] struct WartoscWlasciwosci {[FieldOffset(0)]public ushort Typ;[FieldOffset(8)]public ulong Liczba;[FieldOffset(8)]public uint MalaLiczba;[FieldOffset(8)]public int Calkowita;[FieldOffset(8)]public long Dluga;}
