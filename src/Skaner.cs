@@ -26,16 +26,17 @@ public static class Skaner {
     static bool WZakresie(string sciezka,string korzen){return sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase)||sciezka.StartsWith(korzen.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);}
     static bool CzySystemowy(string sciezka){return sciezka.Split('\\').Any(nazwa=>Systemowe.Contains(nazwa));}
     static string[] Tozsamosc(string sciezka){using(var uchwyt=CreateFile(sciezka,0,7,IntPtr.Zero,3,0x80,IntPtr.Zero)){IdPliku dane;if(uchwyt.IsInvalid||!GetFileInformationByHandleEx(uchwyt,18,out dane,24))return new[]{"0","0"};BigInteger ident=((BigInteger)dane.Gorna<<64)+dane.Dolna;return new[]{dane.Wolumin.ToString(CultureInfo.InvariantCulture),ident.ToString(CultureInfo.InvariantCulture)};}}
-    static string ObliczSkrot(string sciezka,CancellationToken token){LiczbaHashowan++;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");using(var skrot=SHA256.Create())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1024*1024,FileOptions.SequentialScan)){byte[] bufor=new byte[1024*1024];int odczyt;while((odczyt=plik.Read(bufor,0,bufor.Length))>0){token.ThrowIfCancellationRequested();skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);}skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}}
+    // SHA256Cng: systemowa implementacja Windows (CNG), przyspieszana sprzętowo; wynik identyczny z SHA256Managed.
+    internal static string ObliczSkrot(string sciezka,CancellationToken token){LiczbaHashowan++;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");using(var skrot=new SHA256Cng())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1024*1024,FileOptions.SequentialScan)){byte[] bufor=new byte[1024*1024];int odczyt;while((odczyt=plik.Read(bufor,0,bufor.Length))>0){token.ThrowIfCancellationRequested();skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);}skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}}
     internal static long LiczbaProbek;
     const int RozmiarProbki=1024*1024;
     // Szybki odcisk pliku: małe pliki (do 3 MB) w całości, większe przez trzy bloki po 1 MB (początek, środek, koniec).
     // Różna próbka dowodzi różnej zawartości bez czytania całego pliku; zgodna próbka tylko kwalifikuje do pełnego SHA-256.
-    static string ObliczProbke(string sciezka,long rozmiar,CancellationToken token){
+    internal static string ObliczProbke(string sciezka,long rozmiar,CancellationToken token){
         Interlocked.Increment(ref LiczbaProbek);
         if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");
         bool wCalosci=rozmiar<=3L*RozmiarProbki;long[] pozycje=wCalosci?new[]{0L}:new[]{0L,(rozmiar-RozmiarProbki)/2,rozmiar-RozmiarProbki};
-        using(var skrot=SHA256.Create())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,RozmiarProbki,FileOptions.None)){
+        using(var skrot=new SHA256Cng())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,RozmiarProbki,FileOptions.None)){
             if(plik.Length!=rozmiar)throw new IOException("Rozmiar pliku zmienił się podczas odczytu próbki.");
             byte[] bufor=new byte[RozmiarProbki];
             foreach(long pozycja in pozycje){token.ThrowIfCancellationRequested();plik.Seek(pozycja,SeekOrigin.Begin);long doOdczytu=wCalosci?rozmiar:RozmiarProbki;

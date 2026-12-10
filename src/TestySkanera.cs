@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Threading;
 
@@ -17,6 +18,7 @@ public static class TestySkanera {
         PamiecPoAnulowaniu(katalog,wyniki);
         UszkodzonaPamiec(katalog,wyniki);
         DziennikIPomiar(katalog,wyniki);
+        SzybszySha(katalog,wyniki);
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);
@@ -155,6 +157,19 @@ public static class TestySkanera {
             Wymagaj(Convert.ToInt64(pola[7])>0&&Convert.ToInt64(pola[9])>0,"Pomiar liczy bajty próbek i pełnych SHA-256");
         });
         wyniki.Add("Czasy faz skanu (komunikat, zdarzenie, CSV) i zwinięty dziennik WAL: OK");
+    }
+    // Etap 1.4: SHA256Cng daje te same skróty co dotychczasowa implementacja (wektory wzorcowe i duży plik losowy).
+    static void SzybszySha(string katalog,List<string> wyniki){
+        string folder=Path.Combine(katalog,"wektory-sha256");Directory.CreateDirectory(folder);
+        string pusty=Path.Combine(folder,"pusty.bin"),abc=Path.Combine(folder,"abc.txt"),duzy=Path.Combine(folder,"losowy.bin");
+        File.WriteAllBytes(pusty,new byte[0]);File.WriteAllBytes(abc,new byte[]{97,98,99});
+        byte[] tresc=new byte[5*1024*1024+123];new Random(11).NextBytes(tresc);File.WriteAllBytes(duzy,tresc);
+        string wzorzec;using(var dotychczasowy=new SHA256Managed())wzorzec=BitConverter.ToString(dotychczasowy.ComputeHash(tresc)).Replace("-","").ToLowerInvariant();
+        Wymagaj(Skaner.ObliczSkrot(pusty,CancellationToken.None)=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","SHA-256 pustego pliku");
+        Wymagaj(Skaner.ObliczSkrot(abc,CancellationToken.None)=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","SHA-256 wektora abc");
+        Wymagaj(Skaner.ObliczSkrot(duzy,CancellationToken.None)==wzorzec,"SHA256Cng i SHA256Managed dają ten sam skrót dużego pliku");
+        Wymagaj(Skaner.ObliczProbke(abc,3,CancellationToken.None)=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","Próbka małego pliku to SHA-256 całej treści");
+        wyniki.Add("SHA256Cng: wektory wzorcowe i zgodność z dotychczasowym skrótem: OK");
     }
     static void UszkodzonaPamiec(string katalog,List<string> wyniki){
         WProbiePamieci(katalog,"uszkodzona-pamiec",(zrodla,sciezkaPamieci)=>{
