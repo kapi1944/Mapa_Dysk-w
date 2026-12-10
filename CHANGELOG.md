@@ -2,6 +2,16 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.2.0.0**; poniższe etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-12-10 — etap 1: szybszy skan i porządek z miejscem
+
+- Testy sprzątają po sobie: zaliczona próba jest od razu usuwana (linia w `build\testy\historia.csv`), nieudana zostaje ze znacznikiem `NIEUDANY.txt` (3 najnowsze). `-ZachowajArtefakty` zostawia wszystko. `wyczysc-testy.ps1` usuwa zaległe katalogi prób dopiero po potwierdzeniu.
+- Skaner mierzy czas faz (spis, zapis, próbki i SHA-256 z prędkością odczytu, tożsamości, duplikaty, foldery, oznaczenia, zatwierdzenie, porządki): komunikat końcowy, zdarzenie `czas_skanu` i `dane\pomiary-skanu.csv`.
+- Po skanie dziennik WAL indeksu jest zwijany do zera, a jego rozmiar ograniczony do 64 MB.
+- SHA-256 liczony przez systemowy `SHA256Cng` zamiast wolnego `SHA256Managed`; skróty bez zmian.
+- `Baza` używa ponownie przygotowanych poleceń SQL (do 64 na połączenie), zamiast kompilować SQL przy każdym pliku.
+- Zapis plików skanu jednym upsertem (SQLite ≥ 3.24, z rezerwą dla starszego `winsqlite3.dll`); szybsze podzapytania unieważniania i kandydatów do hashowania.
+- Okno „Miejsce”: rozmiar plików aplikacji oraz zwinięcie dziennika, czyszczenie miniatur i pamięci hashy — zawsze po potwierdzeniu, nigdy indeksu ani plików użytkownika.
+
 ## 2026-12-04 — wyszukiwanie zaawansowane
 
 - Nowe okno **Wyszukiwanie zaawansowane** (przycisk „Wyszukaj…” lub Ctrl+Shift+F; zakres domyślnie = bieżący folder). Zakres: wiele dysków i folderów, z podfolderami lub bez, opcjonalnie z folderami systemowymi.

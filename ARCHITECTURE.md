@@ -14,6 +14,10 @@ Skan zapisuje wyniki analizy w jednej transakcji indeksu. `PamiecHashy.cs` używ
 
 Cache zatwierdza partie po 100 obliczonych wartości oraz końcową niepełną partię przy zamknięciu skanu, także po anulowaniu. Po nagłym zakończeniu procesu można odzyskać zatwierdzone partie. Wycofanie skanu nadal przywraca poprzedni indeks. Brak cache oznacza pustą bazę, a błąd otwarcia, odczytu lub zapisu powoduje kontynuację skanu z obliczaniem hashy na bieżąco. Cache pomija dowiązania w `dane` i kolizje ścieżek z indeksem.
 
+### Pomiar i dziennik skanu
+
+Skaner mierzy czas każdej fazy i liczbę bajtów odczytanych przy hashowaniu. Wynik trafia do komunikatu końcowego, zdarzenia `czas_skanu` (jedno na zakres) i linii w `dane\pomiary-skanu.csv`. Po `COMMIT` skan wykonuje `wal_checkpoint(TRUNCATE)`; przy zajętym indeksie zapisuje zdarzenie `dziennik_odlozony` i kończy się normalnie. `Baza` przechowuje do 64 przygotowanych poleceń na połączenie i resetuje je po każdym użyciu, więc nie zostawia otwartych transakcji odczytu.
+
 ## Moduły
 
 | Plik w `src` | Odpowiedzialność i zależności |
@@ -27,6 +31,8 @@ Cache zatwierdza partie po 100 obliczonych wartości oraz końcową niepełną p
 | `Szczegoly.cs` | Kolumny, naturalne sortowanie, układy folderów, zaznaczenie i prezentacja tabelaryczna. Definiuje modele układu oraz część `OknoGlowne`. |
 | `Kafelki.cs` | Modele wyglądu, profile kafelków, miniatury/metadane, cache i zapis `wyglad.json`. Korzysta z MetadaneWindows, WPF i modeli Program. Klasa danych `Wyglad` jest zdefiniowana tutaj. |
 | `PanelInformacji.cs` | Niezależny panel pliku/folderu/dysku/multi-select; szerokość i sekcje. Async, ograniczona równoległość, anulowanie i cache metadanych. Korzysta z Baza, Kafelki, MetadaneWindows i OperacjePlikowe; nie skanuje rekursywnie ani nie hashuje przy zaznaczeniu. |
+| `MiejsceAplikacji.cs` | Liczenie miejsca plików aplikacji (indeks, dziennik, pamięć hashy, miniatury, pomiary, logi) i czyszczenie wyłącznie plików pomocniczych w jej katalogu. Bez WPF; używa Baza i Skaner. |
+| `OknoMiejsca.cs` | Okno „Miejsce” (część `OknoGlowne`): rozmiary z MiejsceAplikacji i akcje czyszczenia po potwierdzeniu. |
 | `OperacjePlikowe.cs` | Walidacja nazw, tworzenie folderu i rename bez nadpisywania celu; aktualizacja ścieżek indeksu i zdarzenia dla UI. F5 jest oddzielony od skanu analitycznego. |
 | `MetadaneWindows.cs` | COM/property store i Windows shell: lekkie właściwości, metadane multimediów i miniatury. Dostępność pól zależy od pliku i handlerów systemowych. |
 | `PodgladyMultimediow.cs` | Podglądy w trybie duplikatów: kolumna `MiniaturaPozycji`, suwak skali, cache RAM, miniatury Shell/WIC i przebieg audio przez Media Foundation (`FalaAudio`). Korzysta z MetadaneWindows, Kafelki (skala w `wyglad.json`) i Baza (reprezentant grupy). |
