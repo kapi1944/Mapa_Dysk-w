@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Buduje launcher i testuje go wyłącznie na kopii źródeł i sztucznych danych w build\testy-launchera.
 #>
