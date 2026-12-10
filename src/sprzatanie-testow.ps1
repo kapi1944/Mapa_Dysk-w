@@ -13,11 +13,14 @@ $script:WzorceProbTestowych=[ordered]@{
     'testy'='^uruchomienie-\d{8}-\d{6}-[0-9a-f]{32}$'
     'smoke'='^smoke-[0-9a-f]{32}$'
     'launcher'='^[0-9a-f]{32}$'
+    # Starsze wersje smoke testu tworzyły próby bezpośrednio w build\; sprząta je tylko wyczysc-testy.ps1.
+    'smoke-stary'='^smoke-[0-9a-f]{32}$'
 }
 $script:ZnacznikNieudanejProby='NIEUDANY.txt'
 
 function Get-KatalogBazowyTestow([string]$Rodzaj){
     if($Rodzaj -eq 'launcher'){return (Join-Path $script:KatalogRepoTestow 'build\testy-launchera')}
+    if($Rodzaj -eq 'smoke-stary'){return (Join-Path $script:KatalogRepoTestow 'build')}
     return (Join-Path $script:KatalogRepoTestow 'build\testy')
 }
 

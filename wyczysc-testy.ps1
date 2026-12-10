@@ -2,7 +2,8 @@
 .SYNOPSIS
 Jednorazowe sprzątanie zaległych katalogów prób testowych — tylko po potwierdzeniu.
 .DESCRIPTION
-Pokazuje katalogi prób w build\testy (uruchomienie-*, smoke-*) i build\testy-launchera\<guid>
+Pokazuje katalogi prób w build\testy (uruchomienie-*, smoke-*), build\testy-launchera\<guid>
+oraz stare build\smoke-* z wcześniejszej wersji smoke testu,
 razem z ich rozmiarem, a usuwa je dopiero po wpisaniu T. Nie dotyka build\testy\Debug,
 build\testy\Release, build\pending, release\ ani danych aplikacji.
 -TylkoPokaz wypisuje listę i niczego nie usuwa.

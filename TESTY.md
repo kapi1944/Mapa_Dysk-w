@@ -34,8 +34,9 @@ Katalogi są ignorowane przez Git.
   (`uruchomienie-*`, `smoke-*`) i `build\testy-launchera\<guid>`; wspólne
   funkcje są w `src\sprzatanie-testow.ps1`. Katalogi bez znacznika, np.
   sprzed wprowadzenia tych reguł, nie są usuwane automatycznie.
-- `.\wyczysc-testy.ps1` pokazuje zaległe katalogi prób i ich rozmiar, a usuwa
-  je dopiero po wpisaniu `T`. `-TylkoPokaz` tylko wypisuje listę.
+- `.\wyczysc-testy.ps1` pokazuje zaległe katalogi prób (także stare `build\smoke-*`
+  ze starszej wersji smoke testu) i ich rozmiar, a usuwa je dopiero po wpisaniu `T`.
+  `-TylkoPokaz` tylko wypisuje listę.
 
 Można przetestować już zbudowany Release bez parametrów:
 
