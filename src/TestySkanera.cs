@@ -16,6 +16,7 @@ public static class TestySkanera {
         NiedostepnyFolder(katalog,wyniki);
         PamiecPoAnulowaniu(katalog,wyniki);
         UszkodzonaPamiec(katalog,wyniki);
+        DziennikIPomiar(katalog,wyniki);
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);
@@ -130,6 +131,30 @@ public static class TestySkanera {
             }
         });
         wyniki.Add("Pamięć hashy po anulowaniu: czysty start, partie, rollback indeksu, ponowne użycie i unieważnienie po zmianie: OK");
+    }
+    // Etap 1.2–1.3: czasy faz skanu (komunikat, zdarzenie, CSV) i zwinięcie dziennika WAL mimo otwartego połączenia czytającego.
+    static void DziennikIPomiar(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"dziennik-i-pomiar",(zrodla,sciezkaPamieci)=>{
+            for(int numer=0;numer<300;numer++)File.WriteAllBytes(Path.Combine(zrodla,numer.ToString("000")+".bin"),new byte[]{(byte)(numer%7),1,2});
+            string csv=Path.Combine(Program.Katalog,"dane","pomiary-skanu.csv"),dziennik=Program.Indeks+"-wal";
+            using(var czytelnik=new Baza(Program.Indeks,false)){
+                Wymagaj(Liczba(czytelnik,"SELECT count(*) FROM pliki")==0,"Pusty indeks przed skanem");
+                string komunikat=Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+                Wymagaj(!File.Exists(dziennik)||new FileInfo(dziennik).Length==0,"Dziennik -wal zwinięty po skanie, mimo otwartego połączenia czytającego");
+                Wymagaj(Liczba(czytelnik,"SELECT count(*) FROM pliki")==300&&(string)czytelnik.Wartosc("PRAGMA quick_check")=="ok","Czytelnik widzi zatwierdzony, spójny indeks");
+                Wymagaj(komunikat.Contains(" • czasy: spis ")&&komunikat.Contains("SHA-256 ")&&komunikat.Contains("; razem "),"Komunikat skanu podaje czasy faz: "+komunikat);
+                Wymagaj(Liczba(czytelnik,"SELECT count(*) FROM zdarzenia WHERE rodzaj='czas_skanu' AND sciezka=?",zrodla)==1,"Zdarzenie z czasem skanu");
+                Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+                Wymagaj(Liczba(czytelnik,"SELECT count(*) FROM zdarzenia WHERE rodzaj='czas_skanu' AND sciezka=?",zrodla)==1,"Kolejny skan zastępuje poprzednie zdarzenie czasu");
+                Wymagaj(!File.Exists(dziennik)||new FileInfo(dziennik).Length==0,"Dziennik zwinięty także po ponownym skanie");
+            }
+            var linie=File.ReadAllLines(csv);
+            Wymagaj(linie.Length==3&&linie[0].StartsWith("utc;zakres;pliki;nowe_hashe;spis_ms;zapis_ms;probki_ms;probki_bajty;sha256_ms;sha256_bajty;")&&linie[0].EndsWith(";razem_ms"),"Nagłówek pomiarów CSV");
+            var pola=linie[1].Split(';');
+            Wymagaj(pola.Length==linie[0].Split(';').Length&&pola[1]=="\""+zrodla+"\""&&pola[2]=="300"&&pola.Skip(4).All(p=>p.Length>0),"Linia pomiaru pierwszego skanu: "+linie[1]);
+            Wymagaj(Convert.ToInt64(pola[7])>0&&Convert.ToInt64(pola[9])>0,"Pomiar liczy bajty próbek i pełnych SHA-256");
+        });
+        wyniki.Add("Czasy faz skanu (komunikat, zdarzenie, CSV) i zwinięty dziennik WAL: OK");
     }
     static void UszkodzonaPamiec(string katalog,List<string> wyniki){
         WProbiePamieci(katalog,"uszkodzona-pamiec",(zrodla,sciezkaPamieci)=>{

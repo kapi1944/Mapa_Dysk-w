@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -14,6 +15,7 @@ namespace MapaDyskow {
 public static class Skaner {
     internal static long LiczbaHashowan;
     internal static long LiczbaSkanow;
+    internal static long BajtyHashowania;
     [StructLayout(LayoutKind.Sequential)] struct IdPliku {public ulong Wolumin;public ulong Dolna;public ulong Gorna;}
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern SafeFileHandle CreateFile(string nazwa,uint dostep,uint wspoldzielenie,IntPtr zabezpieczenia,uint utworzenie,uint flagi,IntPtr szablon);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetFileInformationByHandleEx(SafeFileHandle uchwyt,int klasa,out IdPliku dane,uint rozmiar);
@@ -24,7 +26,7 @@ public static class Skaner {
     static bool WZakresie(string sciezka,string korzen){return sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase)||sciezka.StartsWith(korzen.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);}
     static bool CzySystemowy(string sciezka){return sciezka.Split('\\').Any(nazwa=>Systemowe.Contains(nazwa));}
     static string[] Tozsamosc(string sciezka){using(var uchwyt=CreateFile(sciezka,0,7,IntPtr.Zero,3,0x80,IntPtr.Zero)){IdPliku dane;if(uchwyt.IsInvalid||!GetFileInformationByHandleEx(uchwyt,18,out dane,24))return new[]{"0","0"};BigInteger ident=((BigInteger)dane.Gorna<<64)+dane.Dolna;return new[]{dane.Wolumin.ToString(CultureInfo.InvariantCulture),ident.ToString(CultureInfo.InvariantCulture)};}}
-    static string ObliczSkrot(string sciezka,CancellationToken token){LiczbaHashowan++;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");using(var skrot=SHA256.Create())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1024*1024,FileOptions.SequentialScan)){byte[] bufor=new byte[1024*1024];int odczyt;while((odczyt=plik.Read(bufor,0,bufor.Length))>0){token.ThrowIfCancellationRequested();skrot.TransformBlock(bufor,0,odczyt,null,0);}skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}}
+    static string ObliczSkrot(string sciezka,CancellationToken token){LiczbaHashowan++;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");using(var skrot=SHA256.Create())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1024*1024,FileOptions.SequentialScan)){byte[] bufor=new byte[1024*1024];int odczyt;while((odczyt=plik.Read(bufor,0,bufor.Length))>0){token.ThrowIfCancellationRequested();skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);}skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}}
     internal static long LiczbaProbek;
     const int RozmiarProbki=1024*1024;
     // Szybki odcisk pliku: małe pliki (do 3 MB) w całości, większe przez trzy bloki po 1 MB (początek, środek, koniec).
@@ -37,7 +39,7 @@ public static class Skaner {
             if(plik.Length!=rozmiar)throw new IOException("Rozmiar pliku zmienił się podczas odczytu próbki.");
             byte[] bufor=new byte[RozmiarProbki];
             foreach(long pozycja in pozycje){token.ThrowIfCancellationRequested();plik.Seek(pozycja,SeekOrigin.Begin);long doOdczytu=wCalosci?rozmiar:RozmiarProbki;
-                while(doOdczytu>0){int odczyt=plik.Read(bufor,0,(int)Math.Min(bufor.Length,doOdczytu));if(odczyt<=0)throw new IOException("Nieoczekiwany koniec pliku podczas odczytu próbki.");skrot.TransformBlock(bufor,0,odczyt,null,0);doOdczytu-=odczyt;}}
+                while(doOdczytu>0){int odczyt=plik.Read(bufor,0,(int)Math.Min(bufor.Length,doOdczytu));if(odczyt<=0)throw new IOException("Nieoczekiwany koniec pliku podczas odczytu próbki.");skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);doOdczytu-=odczyt;}}
             skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}
     }
     static void Zdarzenie(Baza baza,string sciezka,string rodzaj,string opis){baza.Wykonaj("INSERT INTO zdarzenia VALUES(?,?,?)",sciezka,rodzaj,opis);}
@@ -48,10 +50,11 @@ public static class Skaner {
         if(((int)File.GetAttributes(korzen)&(0x400|0x1000|0x40000|0x400000))!=0)throw new IOException("Nie skanuję dowiązań ani folderów wymagających pobrania z chmury.");
         double czas=(DateTime.UtcNow-Program.Epoka).TotalSeconds;long licznik=0,hashowane=0,bledyHasha=0;int pominiete=0,niedostepne=0;var foldery=new Dictionary<string,StanFolderu>(StringComparer.OrdinalIgnoreCase);var stos=new Stack<string>();stos.Push(korzen);
         using(var baza=new Baza(Program.Indeks,true)){
-            baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,data INTEGER)");
+            baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("PRAGMA journal_size_limit="+LimitDziennika);baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,data INTEGER)");
             baza.Wykonaj("BEGIN IMMEDIATE");bool zatwierdzone=false;
             try {
                 baza.Wykonaj("DELETE FROM zdarzenia WHERE rodzaj='blad_odczytu_folderu' AND (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^')",korzen,Program.Prefiks(korzen));
+                var pomiar=new PomiarSkanu();
                 while(stos.Count>0){token.ThrowIfCancellationRequested();string sciezka=stos.Pop();var katalog=new DirectoryInfo(sciezka);string rodzic=sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase)?Path.GetDirectoryName(sciezka.TrimEnd('\\')):katalog.Parent.FullName;if(rodzic!=null&&rodzic.EndsWith(":"))rodzic+="\\";if(sciezka.Length==3)rodzic=null;
                     var stan=new StanFolderu {Sciezka=sciezka,Rodzic=rodzic,Zmiana=(katalog.LastWriteTimeUtc-Program.Epoka).TotalSeconds,Systemowy=CzySystemowy(sciezka)};foldery[sciezka]=stan;
                     FileSystemInfo[] wpisy;
@@ -66,27 +69,82 @@ public static class Skaner {
                         if(licznik%1000==0)postep(korzen+" • odczytano "+licznik.ToString("N0")+" plików");
                     }
                 }
+                pomiar.Zakoncz("spis");
                 token.ThrowIfCancellationRequested();
                 // Zastępujemy wyłącznie rekordy własnego indeksu, nigdy pliki na dyskach.
                 baza.Wykonaj("DELETE FROM pliki WHERE (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^') AND sciezka NOT IN(SELECT sciezka FROM nowe_pliki) AND NOT EXISTS(SELECT 1 FROM zdarzenia z WHERE z.rodzaj IN ('niskopriorytetowy_pominiety','pominiety_link_lub_chmura','blad_odczytu_folderu') AND (pliki.sciezka=z.sciezka COLLATE NOCASE OR substr(pliki.sciezka,1,length(z.sciezka)+1)=z.sciezka||char(92)))",korzen,Program.Prefiks(korzen));
                 baza.Wykonaj("UPDATE pliki SET sha256=NULL,probka=NULL WHERE sciezka IN(SELECT n.sciezka FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka AND (n.rozmiar IS NOT pliki.rozmiar OR n.zmiana IS NOT pliki.zmiana))");
                 baza.Wykonaj("INSERT OR IGNORE INTO pliki(sciezka,folder,rozmiar,zmiana,typ,atrybuty,urzadzenie,tozsamosc) SELECT sciezka,folder,rozmiar,zmiana,typ,atrybuty,'0','0' FROM nowe_pliki");
                 baza.Wykonaj("UPDATE pliki SET folder=(SELECT folder FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),rozmiar=(SELECT rozmiar FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),zmiana=(SELECT zmiana FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),typ=(SELECT typ FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka),atrybuty=(SELECT atrybuty FROM nowe_pliki n WHERE n.sciezka=pliki.sciezka) WHERE sciezka IN(SELECT sciezka FROM nowe_pliki)");
+                pomiar.Zakoncz("zapis");
                 if(hashe){
                     baza.Wykonaj("CREATE TEMP TABLE rozmiary_do_hash AS SELECT DISTINCT p.rozmiar FROM pliki p JOIN nowe_pliki n ON p.sciezka=n.sciezka WHERE p.sha256 IS NULL AND p.rozmiar>0 AND (SELECT count(*) FROM pliki q WHERE q.rozmiar=p.rozmiar)>1");
                     using(var pamiec=new PamiecHashy()){
                         postep(korzen+" • szybkie próbki kandydatów");
+                        long bajty=Interlocked.Read(ref BajtyHashowania);
                         UzupelnijHashe(baza,pamiec,korzen,false,token,postep,ref hashowane,ref bledyHasha);
+                        pomiar.Zakoncz("probki",Interlocked.Read(ref BajtyHashowania)-bajty);
                         postep(korzen+" • potwierdzanie nowych kandydatów SHA-256");
+                        bajty=Interlocked.Read(ref BajtyHashowania);
                         UzupelnijHashe(baza,pamiec,korzen,true,token,postep,ref hashowane,ref bledyHasha);
+                        pomiar.Zakoncz("sha256",Interlocked.Read(ref BajtyHashowania)-bajty);
                     }
                 }
-                if(bledyHasha>0)foldery[korzen].Uwagi="Niepotwierdzone hashe: "+bledyHasha+". Szczegóły w zdarzeniach indeksu.";if(niedostepne>0)foldery[korzen].Uwagi=(foldery[korzen].Uwagi+" Niedostępne foldery: "+niedostepne+". Szczegóły w zdarzeniach indeksu.").Trim();UpewnijTozsamosci(baza,token);OdbudujDuplikaty(baza);OdbudujFoldery(baza,foldery,korzen,czas);OdbudujOznaczeniaDuplikatow(baza);
-                token.ThrowIfCancellationRequested();baza.Wykonaj("COMMIT");zatwierdzone=true;
+                if(bledyHasha>0)foldery[korzen].Uwagi="Niepotwierdzone hashe: "+bledyHasha+". Szczegóły w zdarzeniach indeksu.";if(niedostepne>0)foldery[korzen].Uwagi=(foldery[korzen].Uwagi+" Niedostępne foldery: "+niedostepne+". Szczegóły w zdarzeniach indeksu.").Trim();UpewnijTozsamosci(baza,token);pomiar.Zakoncz("tozsamosci");OdbudujDuplikaty(baza);pomiar.Zakoncz("duplikaty");OdbudujFoldery(baza,foldery,korzen,czas);pomiar.Zakoncz("foldery");OdbudujOznaczeniaDuplikatow(baza);pomiar.Zakoncz("oznaczenia");
+                token.ThrowIfCancellationRequested();baza.Wykonaj("COMMIT");zatwierdzone=true;pomiar.Zakoncz("zatwierdzenie");
                 try{var dysk=new DriveInfo(Path.GetPathRoot(korzen));baza.Wykonaj("INSERT OR REPLACE INTO dyski VALUES(?,?,?,?)",dysk.Name,dysk.TotalSize,dysk.TotalSize-dysk.AvailableFreeSpace,dysk.AvailableFreeSpace);}catch(IOException){}
-                return korzen+" • gotowe: "+licznik.ToString("N0")+" plików, "+hashowane.ToString("N0")+" nowych hashów, "+pominiete+" pominięć, "+bledyHasha+" błędów hashów, "+niedostepne+" niedostępnych folderów";
+                try{baza.Wykonaj("DELETE FROM zdarzenia WHERE rodzaj='czas_skanu' AND sciezka=? COLLATE NOCASE",korzen);Zdarzenie(baza,korzen,"czas_skanu",pomiar.Opis());}catch(InvalidOperationException){}
+                ZwinDziennik(baza,korzen);pomiar.Zakoncz("porzadki");
+                ZapiszPomiar(korzen,licznik,hashowane,pomiar);
+                return korzen+" • gotowe: "+licznik.ToString("N0")+" plików, "+hashowane.ToString("N0")+" nowych hashów, "+pominiete+" pominięć, "+bledyHasha+" błędów hashów, "+niedostepne+" niedostępnych folderów • czasy: "+pomiar.Opis();
             }finally{if(!zatwierdzone)try{baza.Wykonaj("ROLLBACK");}catch{} }
         }
+    }
+    // Dziennik WAL indeksu po skanie: limit rozmiaru i zwinięcie do zera, żeby nie zajmował miejsca na dysku.
+    internal const long LimitDziennika=64L*1024*1024;
+    internal static bool ZwinDziennik(Baza baza,string sciezka){
+        try{
+            var wynik=baza.Zapytaj("PRAGMA wal_checkpoint(TRUNCATE)");
+            if(wynik.Count>0&&Convert.ToInt64(wynik[0][0])==0)return true;
+            Zdarzenie(baza,sciezka,"dziennik_odlozony","Dziennik indeksu był w użyciu; zostanie zwinięty przy kolejnym skanie albo zamknięciu aplikacji.");
+        }catch(InvalidOperationException){}
+        return false;
+    }
+    // Czas faz skanu (milisekundy) i liczba bajtów odczytanych przy hashowaniu.
+    internal sealed class PomiarSkanu {
+        internal static readonly string[] Fazy={"spis","zapis","probki","sha256","tozsamosci","duplikaty","foldery","oznaczenia","zatwierdzenie","porzadki"};
+        static readonly string[] Nazwy={"spis","zapis","próbki","SHA-256","tożsamości","duplikaty","foldery","oznaczenia","zatwierdzenie","porządki"};
+        readonly Dictionary<string,long> czasy=new Dictionary<string,long>(),bajty=new Dictionary<string,long>();
+        readonly Stopwatch faza=Stopwatch.StartNew(),calosc=Stopwatch.StartNew();
+        public void Zakoncz(string nazwa){Zakoncz(nazwa,-1);}
+        public void Zakoncz(string nazwa,long odczytane){czasy[nazwa]=faza.ElapsedMilliseconds;if(odczytane>=0)bajty[nazwa]=odczytane;faza.Restart();}
+        public long Czas(string nazwa){long ms;return czasy.TryGetValue(nazwa,out ms)?ms:-1;}
+        public long Bajty(string nazwa){long liczba;return bajty.TryGetValue(nazwa,out liczba)?liczba:-1;}
+        public long Razem{get{return calosc.ElapsedMilliseconds;}}
+        public string Opis(){
+            var czesci=new List<string>();
+            for(int i=0;i<Fazy.Length;i++){long ms=Czas(Fazy[i]);if(ms<0)continue;string tekst=Nazwy[i]+" "+CzasTekst(ms);long b=Bajty(Fazy[i]);if(b>0&&ms>=50)tekst+=" ("+PredkoscTekst(b,ms)+")";czesci.Add(tekst);}
+            return String.Join(", ",czesci)+"; razem "+CzasTekst(Razem);
+        }
+        internal static string CzasTekst(long ms){if(ms<60000)return (ms/1000.0).ToString("0.0",CultureInfo.CurrentCulture)+" s";long sekundy=ms/1000;return (sekundy/60)+" min "+(sekundy%60)+" s";}
+        internal static string PredkoscTekst(long bajty,long ms){double naSekunde=bajty*1000.0/Math.Max(1,ms);return naSekunde>=1024.0*1024*1024?(naSekunde/(1024.0*1024*1024)).ToString("0.0",CultureInfo.CurrentCulture)+" GB/s":(naSekunde/(1024.0*1024)).ToString("N0",CultureInfo.CurrentCulture)+" MB/s";}
+    }
+    // Linia pomiaru w dane\pomiary-skanu.csv katalogu aplikacji — do porównań przed i po zmianach. Błąd zapisu nie przerywa skanu.
+    static void ZapiszPomiar(string korzen,long pliki,long hashowane,PomiarSkanu pomiar){
+        try{
+            string katalog=Path.GetFullPath(Program.Katalog).TrimEnd('\\')+"\\";
+            string dane=Path.Combine(katalog,"dane"),sciezka=Path.GetFullPath(Path.Combine(dane,"pomiary-skanu.csv"));
+            if(!sciezka.StartsWith(katalog,StringComparison.OrdinalIgnoreCase)||!Directory.Exists(dane))return;
+            if((File.GetAttributes(dane)&FileAttributes.ReparsePoint)!=0||(File.Exists(sciezka)&&(File.GetAttributes(sciezka)&FileAttributes.ReparsePoint)!=0))return;
+            var kolumny=new List<string>{DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ",CultureInfo.InvariantCulture),"\""+korzen.Replace("\"","\"\"")+"\"",pliki.ToString(CultureInfo.InvariantCulture),hashowane.ToString(CultureInfo.InvariantCulture)};
+            foreach(string faza in PomiarSkanu.Fazy){long ms=pomiar.Czas(faza);kolumny.Add(ms<0?"":ms.ToString(CultureInfo.InvariantCulture));if(faza=="probki"||faza=="sha256"){long b=pomiar.Bajty(faza);kolumny.Add(b<0?"":b.ToString(CultureInfo.InvariantCulture));}}
+            kolumny.Add(pomiar.Razem.ToString(CultureInfo.InvariantCulture));
+            if(!File.Exists(sciezka)){
+                var naglowek=new List<string>{"utc","zakres","pliki","nowe_hashe"};foreach(string faza in PomiarSkanu.Fazy){naglowek.Add(faza+"_ms");if(faza=="probki"||faza=="sha256")naglowek.Add(faza+"_bajty");}naglowek.Add("razem_ms");
+                File.WriteAllText(sciezka,String.Join(";",naglowek)+Environment.NewLine,new System.Text.UTF8Encoding(true));
+            }
+            File.AppendAllText(sciezka,String.Join(";",kolumny)+Environment.NewLine,new System.Text.UTF8Encoding(false));
+        }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     static void UzupelnijHashe(Baza baza,PamiecHashy pamiec,string korzen,bool pelny,CancellationToken token,Action<string> postep,ref long hashowane,ref long bledy){
         string filtr=pelny
