@@ -1,6 +1,6 @@
 # Buduje MapaDyskow.exe na Windows (.NET Framework 4.8, csc z systemu).
 # Push do main: plik do pobrania w zakładce Actions (artefakt, 30 dni).
-# Tag v*: dodatkowo wydanie (Release) na GitHubie z archiwum ZIP.
+# Nowa wersja w src\AssemblyInfo.cs (brak wydania v<wersja>): wydanie na GitHubie z archiwum ZIP i tagiem.
 name: Wydanie
 
 on:
@@ -30,6 +30,7 @@ jobs:
           Copy-Item .github\CZYTAJ-WYDANIE.txt build\paczka\$nazwa\CZYTAJ.txt
           Compress-Archive -Path build\paczka\$nazwa -DestinationPath "build\$nazwa.zip" -Force
           "NAZWA=$nazwa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WERSJA=$wersja" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Get-FileHash "build\$nazwa.zip" -Algorithm SHA256 | Format-List
 
       - name: Plik do pobrania (Actions)
@@ -39,10 +40,23 @@ jobs:
           path: build/paczka/${{ env.NAZWA }}
           retention-days: 30
 
+      - name: Czy ta wersja ma już wydanie
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$env:WERSJA" --repo "${{ github.repository }}" *> $null
+          $nowe=$(if($LASTEXITCODE -eq 0){'false'}else{'true'})
+          "NOWE_WYDANIE=$nowe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "v$env:WERSJA - nowe wydanie: $nowe"
+          exit 0
+
       - name: Wydanie na GitHubie
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && env.NOWE_WYDANIE == 'true')
         uses: softprops/action-gh-release@v2
         with:
-          name: Mapa Dysków ${{ github.ref_name }}
+          tag_name: v${{ env.WERSJA }}
+          target_commitish: ${{ github.sha }}
+          name: Mapa Dysków ${{ env.WERSJA }}
           body_path: .github/notatki-wydania.md
           files: build/${{ env.NAZWA }}.zip
