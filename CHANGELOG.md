@@ -6,12 +6,13 @@ Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.0.0**
 
 - Workflow `.github/workflows/wydanie.yml` buduje `MapaDyskow.exe` na Windows: po pushu do main plik do pobrania w zakładce Actions, po tagu `v*` wydanie z archiwum ZIP.
 
-## 2026-12-11 — bursztynowy interfejs (wariant A „miód na graficie”)
+## 2026-12-11 — bursztynowy interfejs z ciemnym turkusem
 
-- Granatowe tła i niebieskawe teksty zamienione na grafit i ciepłe szarości; główne przyciski i zaznaczenie w ciemnym bursztynie.
-- Ostrzeżenia i błędy w osobnym różowym kolorze, żeby nie myliły się z akcentem. Duplikaty zostają w chłodnym błękicie.
-- Udział typów w panelu folderu: filmy bursztynowe, zdjęcia stalowoniebieskie, dokumenty kremowe, archiwa fioletowe. Przebieg audio w podglądach bursztynowy.
-- Kolory kategorii i tagów kafelków (ustawienia w oknie Wygląd) bez zmian.
+- Granatowe tła i obramowania zamienione na odcienie palonej kawy, niebieskawe teksty na krem i ciepłe beże.
+- Akcja w bursztynie: główne przyciski („Odśwież skan”, „Szukaj”), udział filmów, przebieg audio.
+- Kontrast w ciemnym turkusie: zaznaczenie na listach i kafelkach, znacznik duplikatów, udział zdjęć.
+- Ostrzeżenia i błędy w osobnym czerwonoróżowym kolorze, żeby nie myliły się z bursztynem.
+- Kolory kategorii i tagów kafelków (ustawienia w oknie Wygląd) oraz ikon plików bez zmian.
 
 ## 2026-12-10 — etap 1: szybszy skan i porządek z miejscem
 

@@ -3,7 +3,7 @@
 **Pobierz** `MapaDyskow-1.3.0.zip` poniżej, rozpakuj i uruchom `MapaDyskow.exe` (Windows x64, .NET Framework 4.8).
 
 ### Nowości
-- **Bursztynowy interfejs** — grafitowe tła, ciepłe szarości, główne przyciski i zaznaczenie w ciemnym bursztynie; błędy w osobnym różowym kolorze.
+- **Nowy wygląd: bursztyn z ciemnym turkusem** — ciepłe tła w odcieniach palonej kawy, akcje w bursztynie, zaznaczenie i duplikaty w ciemnym turkusie; błędy w osobnym kolorze.
 - **Szybszy skan** — SHA-256 liczony systemowo (CNG), ponowne użycie przygotowanych zapytań SQL, zapis jednym upsertem.
 - **Stoper skanu** — czasy faz i prędkość hashowania w komunikacie po skanie oraz w `dane\pomiary-skanu.csv`.
 - **Okno „Miejsce”** — ile zajmują pliki aplikacji; zwijanie dziennika bazy, czyszczenie miniatur i pamięci hashy (zawsze z potwierdzeniem).
