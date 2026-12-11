@@ -216,12 +216,12 @@ public sealed class OknoWyszukiwania {
         otworzFolder=otworz;kryteria=Kopia(Kafelki.Ustawienia.OstatnieWyszukiwanie)??new KryteriaWyszukiwania();
         if(!String.IsNullOrEmpty(poczatkowyZakres))kryteria.Zakresy=new List<string>{poczatkowyZakres};
         if(kryteria.Warunki.Count==0)kryteria.Warunki.Add(new WarunekWyszukiwania());
-        Okno=new Window {Title="Wyszukiwanie zaawansowane — Mapa dysków",Width=1320,Height=860,MinWidth=900,MinHeight=560,Background=Program.Kolor("#11151D"),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),WindowStartupLocation=WindowStartupLocation.CenterOwner};Okno.Resources=Program.Zasoby;
+        Okno=new Window {Title="Wyszukiwanie zaawansowane — Mapa dysków",Width=1320,Height=860,MinWidth=900,MinHeight=560,Background=Program.Kolor("#14161A"),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),WindowStartupLocation=WindowStartupLocation.CenterOwner};Okno.Resources=Program.Zasoby;
         var uklad=new Grid {Margin=new Thickness(18)};foreach(var wysokosc in new[]{GridLength.Auto,GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})uklad.RowDefinitions.Add(new RowDefinition {Height=wysokosc});Okno.Content=uklad;
 
         // Zakres
         var gora=new StackPanel();uklad.Children.Add(gora);
-        gora.Children.Add(Program.Tekst("ZAKRES — dyski i foldery do przeszukania",10,"#7D91B1"));
+        gora.Children.Add(Program.Tekst("ZAKRES — dyski i foldery do przeszukania",10,"#9B9893"));
         gora.Children.Add(zakresyPanel);
         var dodawanie=new WrapPanel {Margin=new Thickness(0,4,0,0)};gora.Children.Add(dodawanie);
         var wyborZakresu=new ComboBox {IsEditable=true,Width=380,Foreground=Brushes.Black,ToolTip="Wpisz ścieżkę albo wybierz dysk"};
@@ -235,7 +235,7 @@ public sealed class OknoWyszukiwania {
         // Warunki
         var srodek=new StackPanel {Margin=new Thickness(0,14,0,0)};Grid.SetRow(srodek,1);uklad.Children.Add(srodek);
         var naglowekWarunkow=new WrapPanel();srodek.Children.Add(naglowekWarunkow);
-        naglowekWarunkow.Children.Add(new TextBlock {Text="WARUNKI   dopasuj:",FontSize=10,Foreground=Program.Kolor("#7D91B1"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});
+        naglowekWarunkow.Children.Add(new TextBlock {Text="WARUNKI   dopasuj:",FontSize=10,Foreground=Program.Kolor("#9B9893"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});
         var tryb=new ComboBox {Width=250,Foreground=Brushes.Black,ItemsSource=new[]{"wszystkie warunki (I)","dowolny z warunków (LUB)"},SelectedIndex=kryteria.WszystkieWarunki?0:1};tryb.SelectionChanged+=(s,e)=>kryteria.WszystkieWarunki=tryb.SelectedIndex==0;naglowekWarunkow.Children.Add(tryb);
         srodek.Children.Add(new ScrollViewer {Content=warunkiPanel,MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,6,0,0)});
         var przyciskiWarunkow=new WrapPanel();srodek.Children.Add(przyciskiWarunkow);
@@ -245,13 +245,13 @@ public sealed class OknoWyszukiwania {
         // Akcje
         var akcje=new DockPanel {Margin=new Thickness(0,10,0,6)};Grid.SetRow(akcje,2);uklad.Children.Add(akcje);
         var przyciski=new StackPanel {Orientation=Orientation.Horizontal};DockPanel.SetDock(przyciski,Dock.Left);akcje.Children.Add(przyciski);
-        szukaj=Program.Przycisk("Szukaj",()=>Uruchom());szukaj.IsDefault=true;szukaj.Background=Program.Kolor("#275686");przyciski.Children.Add(szukaj);
+        szukaj=Program.Przycisk("Szukaj",()=>Uruchom());szukaj.IsDefault=true;szukaj.Background=Program.Kolor("#9A6420");przyciski.Children.Add(szukaj);
         anuluj=Program.Przycisk("Zatrzymaj",()=>{if(odwolanie!=null)odwolanie.Cancel();});anuluj.IsEnabled=false;przyciski.Children.Add(anuluj);
         eksport=Program.Przycisk("Eksportuj CSV…",Eksportuj);eksport.IsEnabled=false;przyciski.Children.Add(eksport);
-        stan=new TextBlock {Foreground=Program.Kolor("#A5BFDF"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(14,0,0,0),TextTrimming=TextTrimming.CharacterEllipsis,Text="Ustaw zakres i warunki, potem Szukaj (Enter). Sortowanie: kliknij nagłówek kolumny."};akcje.Children.Add(stan);
+        stan=new TextBlock {Foreground=Program.Kolor("#C6C3BE"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(14,0,0,0),TextTrimming=TextTrimming.CharacterEllipsis,Text="Ustaw zakres i warunki, potem Szukaj (Enter). Sortowanie: kliknij nagłówek kolumny."};akcje.Children.Add(stan);
 
         // Wyniki
-        lista=new DataGrid {AutoGenerateColumns=false,IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,CanUserSortColumns=true,CanUserReorderColumns=true,CanUserResizeColumns=true,EnableRowVirtualization=true,EnableColumnVirtualization=true,Background=Program.Kolor("#181E28"),Foreground=Program.Kolor("#E4EDFB"),RowBackground=Program.Kolor("#202C3C"),AlternatingRowBackground=Program.Kolor("#26364A"),HeadersVisibility=DataGridHeadersVisibility.Column,GridLinesVisibility=DataGridGridLinesVisibility.None,SelectionMode=DataGridSelectionMode.Extended,RowHeight=26};
+        lista=new DataGrid {AutoGenerateColumns=false,IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,CanUserSortColumns=true,CanUserReorderColumns=true,CanUserResizeColumns=true,EnableRowVirtualization=true,EnableColumnVirtualization=true,Background=Program.Kolor("#1C1E24"),Foreground=Program.Kolor("#F1F0EE"),RowBackground=Program.Kolor("#282B34"),AlternatingRowBackground=Program.Kolor("#31353F"),HeadersVisibility=DataGridHeadersVisibility.Column,GridLinesVisibility=DataGridGridLinesVisibility.None,SelectionMode=DataGridSelectionMode.Extended,RowHeight=26};
         VirtualizingPanel.SetVirtualizationMode(lista,VirtualizationMode.Recycling);VirtualizingPanel.SetIsVirtualizingWhenGrouping(lista,true);
         Grid.SetRow(lista,3);uklad.Children.Add(lista);
         var ikona=new FrameworkElementFactory(typeof(IkonaPliku));ikona.SetValue(FrameworkElement.WidthProperty,18.0);ikona.SetValue(FrameworkElement.HeightProperty,18.0);ikona.SetBinding(IkonaPliku.ElementProperty,new Binding("Element"));
@@ -263,7 +263,7 @@ public sealed class OknoWyszukiwania {
         lista.MouseDoubleClick+=(s,e)=>{var w=lista.SelectedItem as WynikWyszukiwania;if(w!=null)Otworz(w);};
         lista.PreviewKeyDown+=(s,e)=>{var w=lista.SelectedItem as WynikWyszukiwania;if(w!=null&&e.Key==Key.Enter){e.Handled=true;Otworz(w);}};
         lista.ContextMenu=Menu();
-        podsumowanie=new TextBlock {Foreground=Program.Kolor("#8294B0"),Margin=new Thickness(0,8,0,0),TextWrapping=TextWrapping.Wrap,Text="Przeszukiwany jest bieżący stan dysków (nie indeks). Rozmiar folderu (ⓘ) pochodzi z ostatniego skanu, a „Duplikat” z indeksu potwierdzonych duplikatów."};Grid.SetRow(podsumowanie,4);uklad.Children.Add(podsumowanie);
+        podsumowanie=new TextBlock {Foreground=Program.Kolor("#9C9A96"),Margin=new Thickness(0,8,0,0),TextWrapping=TextWrapping.Wrap,Text="Przeszukiwany jest bieżący stan dysków (nie indeks). Rozmiar folderu (ⓘ) pochodzi z ostatniego skanu, a „Duplikat” z indeksu potwierdzonych duplikatów."};Grid.SetRow(podsumowanie,4);uklad.Children.Add(podsumowanie);
         Okno.Closed+=(s,e)=>{if(odwolanie!=null)odwolanie.Cancel();};
         Okno.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&odwolanie!=null){e.Handled=true;odwolanie.Cancel();}};
         OdswiezZakresy();OdswiezWarunki();
@@ -283,7 +283,7 @@ public sealed class OknoWyszukiwania {
     void OdswiezZakresy(){
         zakresyPanel.Children.Clear();
         if(kryteria.Zakresy.Count==0)zakresyPanel.Children.Add(Program.Tekst("Brak — dodaj dysk lub folder.",12,"#C9A35A"));
-        foreach(string zakres in kryteria.Zakresy.ToList()){string biezacy=zakres;var chip=new Border {Background=Program.Kolor("#26354A"),BorderBrush=Program.Kolor("#41536D"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4),Padding=new Thickness(8,2,2,2),Margin=new Thickness(0,4,6,0)};var zawartosc=new StackPanel {Orientation=Orientation.Horizontal};zawartosc.Children.Add(new TextBlock {Text=zakres,VerticalAlignment=VerticalAlignment.Center,Foreground=Program.Kolor("#E4EDFB")});var usun=new Button {Content="✕",Padding=new Thickness(6,0,6,0),Margin=new Thickness(6,0,0,0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Foreground=Program.Kolor("#9FB3D1"),ToolTip="Usuń z zakresu"};usun.Click+=(s,e)=>{kryteria.Zakresy.Remove(biezacy);OdswiezZakresy();};zawartosc.Children.Add(usun);chip.Child=zawartosc;zakresyPanel.Children.Add(chip);}
+        foreach(string zakres in kryteria.Zakresy.ToList()){string biezacy=zakres;var chip=new Border {Background=Program.Kolor("#31353F"),BorderBrush=Program.Kolor("#4D5261"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4),Padding=new Thickness(8,2,2,2),Margin=new Thickness(0,4,6,0)};var zawartosc=new StackPanel {Orientation=Orientation.Horizontal};zawartosc.Children.Add(new TextBlock {Text=zakres,VerticalAlignment=VerticalAlignment.Center,Foreground=Program.Kolor("#F1F0EE")});var usun=new Button {Content="✕",Padding=new Thickness(6,0,6,0),Margin=new Thickness(6,0,0,0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Foreground=Program.Kolor("#BCB9B4"),ToolTip="Usuń z zakresu"};usun.Click+=(s,e)=>{kryteria.Zakresy.Remove(biezacy);OdswiezZakresy();};zawartosc.Children.Add(usun);chip.Child=zawartosc;zakresyPanel.Children.Add(chip);}
     }
     void OdswiezWarunki(){warunkiPanel.Children.Clear();foreach(var w in kryteria.Warunki)warunkiPanel.Children.Add(Wiersz(w));}
     FrameworkElement Wiersz(WarunekWyszukiwania w){
@@ -303,7 +303,7 @@ public sealed class OknoWyszukiwania {
     }
     TextBox Pole(string tekst,double szerokosc,Action<string> zmiana,string podpowiedz){var pole=new TextBox {Text=tekst??"",Width=szerokosc,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=podpowiedz};pole.TextChanged+=(s,e)=>zmiana(pole.Text);return pole;}
     FrameworkElement PoleDaty(string tekst,Action<string> zmiana){DateTime data;var wybor=new DatePicker {Width=140,Foreground=Brushes.Black,SelectedDateFormat=DatePickerFormat.Short,ToolTip="RRRR-MM-DD"};if(Wyszukiwarka.Data(tekst,out data))wybor.SelectedDate=data;wybor.SelectedDateChanged+=(s,e)=>zmiana(wybor.SelectedDate.HasValue?wybor.SelectedDate.Value.ToString("yyyy-MM-dd"):"");return wybor;}
-    static TextBlock Etykieta(string tekst){return new TextBlock {Text=tekst,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0),Foreground=Program.Kolor("#B5CBE9")};}
+    static TextBlock Etykieta(string tekst){return new TextBlock {Text=tekst,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0),Foreground=Program.Kolor("#D3D0CB")};}
     void Edytor(WrapPanel edytor,WarunekWyszukiwania w){
         edytor.Children.Clear();
         switch(w.Atrybut){

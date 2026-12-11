@@ -2,6 +2,13 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.2.0.0**; poniższe etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-12-11 — bursztynowy interfejs (wariant A „miód na graficie”)
+
+- Granatowe tła i niebieskawe teksty zamienione na grafit i ciepłe szarości; główne przyciski i zaznaczenie w ciemnym bursztynie.
+- Ostrzeżenia i błędy w osobnym różowym kolorze, żeby nie myliły się z akcentem. Duplikaty zostają w chłodnym błękicie.
+- Udział typów w panelu folderu: filmy bursztynowe, zdjęcia stalowoniebieskie, dokumenty kremowe, archiwa fioletowe. Przebieg audio w podglądach bursztynowy.
+- Kolory kategorii i tagów kafelków (ustawienia w oknie Wygląd) bez zmian.
+
 ## 2026-12-10 — etap 1: szybszy skan i porządek z miejscem
 
 - Testy sprzątają po sobie: zaliczona próba jest od razu usuwana (linia w `build\testy\historia.csv`), nieudana zostaje ze znacznikiem `NIEUDANY.txt` (3 najnowsze). `-ZachowajArtefakty` zostawia wszystko. `wyczysc-testy.ps1` usuwa zaległe katalogi prób dopiero po potwierdzeniu.

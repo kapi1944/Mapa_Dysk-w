@@ -40,9 +40,9 @@ public static class PodgladyMultimediow {
     // Pasek: „Miniatury” + suwak + wartość + szybkie rozmiary. Zsynchronizowany ze wszystkimi oknami przez ZmianaSkali.
     public static FrameworkElement Sterowanie(){
         var panel=new WrapPanel {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,0,0)};
-        panel.Children.Add(new TextBlock {Text="Miniatury",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0),Foreground=Program.Kolor("#B5CBE9")});
+        panel.Children.Add(new TextBlock {Text="Miniatury",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0),Foreground=Program.Kolor("#D3D0CB")});
         var suwak=new Slider {Minimum=SkalaMinimalna,Maximum=SkalaMaksymalna,Width=150,SmallChange=4,LargeChange=KrokKola,TickFrequency=KrokKola,IsSnapToTickEnabled=false,VerticalAlignment=VerticalAlignment.Center,Value=Skala,ToolTip="Wielkość miniatur (Ctrl + kółko myszy nad listą)"};
-        var opis=new TextBlock {Width=52,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,4,0),Foreground=Program.Kolor("#B5CBE9"),Text=Skala.ToString("0")+" px"};
+        var opis=new TextBlock {Width=52,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,4,0),Foreground=Program.Kolor("#D3D0CB"),Text=Skala.ToString("0")+" px"};
         panel.Children.Add(suwak);panel.Children.Add(opis);
         foreach(var para in new[]{Tuple.Create("S",64.0),Tuple.Create("M",128.0),Tuple.Create("L",224.0)}){var rozmiar=para.Item2;var przycisk=Program.Przycisk(para.Item1,()=>UstawSkale(rozmiar));przycisk.Padding=new Thickness(7,2,7,2);przycisk.ToolTip=rozmiar.ToString("0")+" px";panel.Children.Add(przycisk);}
         bool synchronizacja=false;suwak.ValueChanged+=(s,e)=>{if(synchronizacja)return;UstawSkale(e.NewValue);};
@@ -102,7 +102,7 @@ public static class PodgladyMultimediow {
         const double szerokosc=320,wysokosc=180,srodek=wysokosc/2,margines=10;
         var grupa=new DrawingGroup();
         using(var kontekst=grupa.Open()){
-            var tlo=new SolidColorBrush(Color.FromRgb(0x0E,0x17,0x24));tlo.Freeze();kontekst.DrawRectangle(tlo,null,new Rect(0,0,szerokosc,wysokosc));
+            var tlo=new SolidColorBrush(Color.FromRgb(0x12,0x13,0x16));tlo.Freeze();kontekst.DrawRectangle(tlo,null,new Rect(0,0,szerokosc,wysokosc));
             var linia=new Pen(new SolidColorBrush(Color.FromArgb(0x55,0x7D,0x91,0xB1)),1);linia.Freeze();kontekst.DrawLine(linia,new Point(0,srodek),new Point(szerokosc,srodek));
             var geometria=new StreamGeometry();
             using(var rysunek=geometria.Open()){
@@ -111,7 +111,7 @@ public static class PodgladyMultimediow {
                     rysunek.BeginFigure(new Point(x,srodek-h),true,true);rysunek.PolyLineTo(new[]{new Point(x+pasek,srodek-h),new Point(x+pasek,srodek+h),new Point(x,srodek+h)},true,false);}
             }
             geometria.Freeze();
-            var wypelnienie=new LinearGradientBrush(Color.FromRgb(0x8F,0xD3,0xFF),Color.FromRgb(0x3A,0x8D,0xDE),new Point(0,0),new Point(0,1));wypelnienie.Freeze();
+            var wypelnienie=new LinearGradientBrush(Color.FromRgb(0xF0,0xC2,0x7A),Color.FromRgb(0xC8,0x86,0x2A),new Point(0,0),new Point(0,1));wypelnienie.Freeze();
             kontekst.DrawGeometry(wypelnienie,null,geometria);
         }
         grupa.Freeze();var obraz=new DrawingImage(grupa);obraz.Freeze();return obraz;
@@ -230,9 +230,9 @@ public sealed class MiniaturaPozycji : Border {
     readonly Border plakietka;
     CancellationTokenSource odwolanie;object biezacy;int wczytanyKubelek;bool trwa;
     public MiniaturaPozycji(){
-        Background=Program.Kolor("#0E141C");CornerRadius=new CornerRadius(4);ClipToBounds=true;SnapsToDevicePixels=true;
+        Background=Program.Kolor("#121418");CornerRadius=new CornerRadius(4);ClipToBounds=true;SnapsToDevicePixels=true;
         RenderOptions.SetBitmapScalingMode(obraz,BitmapScalingMode.HighQuality);
-        plakietka=new Border {Background=Program.Kolor("#B0101820"),CornerRadius=new CornerRadius(3),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(3),Child=etykieta,Visibility=Visibility.Collapsed,IsHitTestVisible=false};
+        plakietka=new Border {Background=Program.Kolor("#B015171B"),CornerRadius=new CornerRadius(3),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(3),Child=etykieta,Visibility=Visibility.Collapsed,IsHitTestVisible=false};
         var siatka=new Grid();siatka.Children.Add(ikona);siatka.Children.Add(obraz);siatka.Children.Add(plakietka);Child=siatka;
         DataContextChanged+=(s,e)=>Odswiez(true);Loaded+=(s,e)=>Odswiez(false);Unloaded+=(s,e)=>Anuluj();
         SizeChanged+=(s,e)=>{if(!trwa&&biezacy!=null&&obraz.Source is BitmapSource&&PodgladyMultimediow.Kubelek(WysokoscUrzadzenia())>wczytanyKubelek)Odswiez(false);};

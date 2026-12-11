@@ -18,15 +18,15 @@ public sealed partial class OknoGlowne {
     }
     void OtworzMiejsceAplikacji(){
         if(oknoMiejsca!=null){oknoMiejsca.Activate();return;}
-        var okno=new Window {Owner=Okno,Title="Miejsce zajmowane przez Mapę Dysków",Width=640,Height=620,MinWidth=480,MinHeight=420,Background=Program.Kolor("#181E28"),Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var okno=new Window {Owner=Okno,Title="Miejsce zajmowane przez Mapę Dysków",Width=640,Height=620,MinWidth=480,MinHeight=420,Background=Program.Kolor("#1C1E24"),Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         oknoMiejsca=okno;okno.Closed+=(s,e)=>oknoMiejsca=null;
         var panel=new StackPanel {Margin=new Thickness(24)};
         okno.Content=new ScrollViewer {Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        panel.Children.Add(Program.Tekst("Ile miejsca zajmuje Mapa Dysków",23,"#EDF3FF"));
-        panel.Children.Add(Program.Tekst("Liczone są wyłącznie pliki w katalogu aplikacji. Twoje pliki na dyskach nie są tu liczone ani usuwane, a indeks wyników skanu nigdy nie jest czyszczony.",13,"#9EB0CC"));
+        panel.Children.Add(Program.Tekst("Ile miejsca zajmuje Mapa Dysków",23,"#F7F6F5"));
+        panel.Children.Add(Program.Tekst("Liczone są wyłącznie pliki w katalogu aplikacji. Twoje pliki na dyskach nie są tu liczone ani usuwane, a indeks wyników skanu nigdy nie jest czyszczony.",13,"#B8B6B2"));
         var lista=new StackPanel {Margin=new Thickness(0,12,0,12)};panel.Children.Add(lista);
         var przyciski=new WrapPanel();panel.Children.Add(przyciski);
-        var stanOkna=Program.Tekst("Liczenie…",12,"#92AACF");panel.Children.Add(stanOkna);
+        var stanOkna=Program.Tekst("Liczenie…",12,"#B5B2AC");panel.Children.Add(stanOkna);
         var ostatnie=new List<PozycjaMiejsca>();
         Func<string,string> rozmiar=klucz=>{var pozycja=ostatnie.FirstOrDefault(p=>p.Klucz==klucz);return pozycja==null?"—":MiejsceAplikacji.Opis(pozycja);};
         Button zwin=null,hashe=null;
@@ -40,9 +40,9 @@ public sealed partial class OknoGlowne {
                     var wiersz=new Grid {Margin=new Thickness(0,6,0,6)};
                     wiersz.ColumnDefinitions.Add(new ColumnDefinition());wiersz.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
                     var opis=new StackPanel();
-                    opis.Children.Add(Program.Tekst(pozycja.Nazwa,14,pozycja.Klucz=="razem"?"#EDF3FF":"#D7E2F3"));
-                    opis.Children.Add(Program.Tekst(pozycja.Opis,11,"#8294B0"));
-                    var wartosc=Program.Tekst(MiejsceAplikacji.Opis(pozycja),14,"#EDF3FF");
+                    opis.Children.Add(Program.Tekst(pozycja.Nazwa,14,pozycja.Klucz=="razem"?"#F7F6F5":"#E7E6E3"));
+                    opis.Children.Add(Program.Tekst(pozycja.Opis,11,"#9C9A96"));
+                    var wartosc=Program.Tekst(MiejsceAplikacji.Opis(pozycja),14,"#F7F6F5");
                     wartosc.TextWrapping=TextWrapping.NoWrap;wartosc.Margin=new Thickness(16,4,0,4);wartosc.HorizontalAlignment=HorizontalAlignment.Right;
                     Grid.SetColumn(wartosc,1);wiersz.Children.Add(opis);wiersz.Children.Add(wartosc);lista.Children.Add(wiersz);
                 }
