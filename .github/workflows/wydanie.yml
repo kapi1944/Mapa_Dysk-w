@@ -1,0 +1,48 @@
+# Buduje MapaDyskow.exe na Windows (.NET Framework 4.8, csc z systemu).
+# Push do main: plik do pobrania w zakładce Actions (artefakt, 30 dni).
+# Tag v*: dodatkowo wydanie (Release) na GitHubie z archiwum ZIP.
+name: Wydanie
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  buduj:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kompilacja Release
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          & .\src\buduj.ps1 -KatalogDocelowy build\wydanie -Tryb Release
+          $wersja=[Reflection.AssemblyName]::GetAssemblyName((Resolve-Path build\wydanie\MapaDyskow.exe)).Version.ToString(3)
+          $nazwa="MapaDyskow-$wersja"
+          New-Item -ItemType Directory -Path build\paczka\$nazwa -Force | Out-Null
+          foreach($plik in 'MapaDyskow.exe','MapaDyskow.exe.config','konfiguracja.json','kompilacja.json'){Copy-Item build\wydanie\$plik build\paczka\$nazwa\}
+          Copy-Item .github\CZYTAJ-WYDANIE.txt build\paczka\$nazwa\CZYTAJ.txt
+          Compress-Archive -Path build\paczka\$nazwa -DestinationPath "build\$nazwa.zip" -Force
+          "NAZWA=$nazwa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-FileHash "build\$nazwa.zip" -Algorithm SHA256 | Format-List
+
+      - name: Plik do pobrania (Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAZWA }}
+          path: build/paczka/${{ env.NAZWA }}
+          retention-days: 30
+
+      - name: Wydanie na GitHubie
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Mapa Dysków ${{ github.ref_name }}
+          body_path: .github/notatki-wydania.md
+          files: build/${{ env.NAZWA }}.zip

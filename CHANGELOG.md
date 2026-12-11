@@ -1,6 +1,10 @@
 # Historia zmian
 
-Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.2.0.0**; poniższe etapy nie otrzymały osobnych numerów Assembly.
+Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.0.0** (wydanie `v1.3.0` na GitHubie). Wcześniejsze etapy nie otrzymały osobnych numerów Assembly.
+
+## 2026-12-11 — wersja 1.3.0: wydanie na GitHubie
+
+- Workflow `.github/workflows/wydanie.yml` buduje `MapaDyskow.exe` na Windows: po pushu do main plik do pobrania w zakładce Actions, po tagu `v*` wydanie z archiwum ZIP.
 
 ## 2026-12-11 — bursztynowy interfejs (wariant A „miód na graficie”)
 

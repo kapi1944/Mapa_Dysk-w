@@ -1,0 +1,10 @@
+Mapa Dysków — wydanie przenośne
+
+Wymagania: Windows 10/11 x64 z .NET Framework 4.8 (jest w systemie).
+
+1. Rozpakuj folder w dowolne miejsce (np. C:\Programy\MapaDyskow).
+2. Uruchom MapaDyskow.exe. Indeks, pamięć hashy i ustawienia trafią do podfolderu dane obok programu.
+3. Aktualizacja: podmień MapaDyskow.exe (i pozostałe pliki z paczki), folder dane zostaw.
+
+Aplikacja niczego nie usuwa ani nie przenosi bez Twojej akceptacji. Plik exe nie jest podpisany cyfrowo,
+więc Windows SmartScreen może pokazać ostrzeżenie przy pierwszym uruchomieniu ("Więcej informacji" -> "Uruchom mimo to").

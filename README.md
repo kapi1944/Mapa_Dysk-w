@@ -65,4 +65,6 @@ git diff --check
 
 Pierwszy skrypt wykonuje Debug build/testy i Release build/testy, w tym WPF, indeks i zrzuty. Drugi sprawdza launcher na kopii źródeł i sztucznych danych. Smoke test buduje świeżą instalację i sprawdza jej uruchomienie. Zaliczone próby są od razu usuwane, nieudane zostają w `build` (3 najnowsze); `-ZachowajArtefakty` zostawia wszystko, a `.\wyczysc-testy.ps1` po potwierdzeniu usuwa zaległe katalogi prób. Zakres oraz rzeczy wymagające oceny ręcznej opisuje [TESTY.md](TESTY.md).
 
-Aktualna wersja Assembly i FileVersion: **1.2.0.0** (`src\AssemblyInfo.cs`). Zasady bezpiecznych zmian: [DEVELOPMENT.md](DEVELOPMENT.md).
+Gotowe do pobrania wydania są na stronie [Releases](https://github.com/kapi1944/Mapa_Dysk-w/releases) (archiwum ZIP z `MapaDyskow.exe`), a zbudowany plik z każdego pushu do main w zakładce Actions (workflow „Wydanie”).
+
+Aktualna wersja Assembly i FileVersion: **1.3.0.0** (`src\AssemblyInfo.cs`). Zasady bezpiecznych zmian: [DEVELOPMENT.md](DEVELOPMENT.md).
