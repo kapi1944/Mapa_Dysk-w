@@ -1,6 +1,11 @@
 # Historia zmian
 
-Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.0.0** (wydanie `v1.3.0` na GitHubie). Wcześniejsze etapy nie otrzymały osobnych numerów Assembly.
+Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.1.0** (wydanie `v1.3.1` na GitHubie). Wcześniejsze etapy nie otrzymały osobnych numerów Assembly.
+
+## 2026-12-12 — wersja 1.3.1: płytki kafelków w nowej palecie
+
+- Płytki kafelków nie są już niebieskie: filmy w bursztynie, zdjęcia w turkusie, neutralne w ciepłej szarości; kolory kategorii Film i Zdjęcie oraz tryb „Według zawartości” według palety.
+- Zapisane w `wyglad.json` dawne wartości domyślne (płytka `#8999AC`, obramowanie `#D1DFED`, Film `#4D95BB`, Zdjęcie `#69A99D`) są przy wczytaniu zamieniane na nowe; kolory ustawione ręcznie zostają.
 
 ## 2026-12-11 — wersja 1.3.0: wydanie na GitHubie
 

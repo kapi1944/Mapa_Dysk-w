@@ -29,7 +29,7 @@ Droższe metadane pobieraj dla zaznaczenia, poza wątkiem UI. Ignoruj spóźnion
 
 `.gitattributes` określa CRLF dla C#/PowerShell/XAML/config/manifest oraz LF dla Python/Markdown/JSON. Git przechowuje tekst z LF. Nie uruchamiaj `git add --renormalize .` przy rutynowej zmianie; nie przepisuj masowo plików ani ich kodowania. Zachowuj UTF-8 z BOM w istniejących skryptach PowerShell używanych przez 5.1.
 
-AssemblyVersion i AssemblyFileVersion są w `src\AssemblyInfo.cs`; obecnie obie wynoszą `1.3.0.0`. Zmieniaj wersję tylko przy uzgodnionym wydaniu lub zadaniu wymagającym nowej wersji, aktualizując CHANGELOG i README. Launcher zapisuje odczytaną wersję EXE oraz osobny fingerprint źródeł.
+AssemblyVersion i AssemblyFileVersion są w `src\AssemblyInfo.cs`; obecnie obie wynoszą `1.3.1.0`. Zmieniaj wersję tylko przy uzgodnionym wydaniu lub zadaniu wymagającym nowej wersji, aktualizując CHANGELOG i README. Launcher zapisuje odczytaną wersję EXE oraz osobny fingerprint źródeł.
 
 `src\analizuj.ps1` jest dodatkową analizą tekstową/parserową, nie zamiennikiem kompilacji ani testów runtime. Generuje ignorowany `analiza-statyczna.json` w root repo; obecnie obejmuje skrypty root/src, nie katalog launchera.
 

@@ -67,4 +67,4 @@ Pierwszy skrypt wykonuje Debug build/testy i Release build/testy, w tym WPF, ind
 
 Gotowe do pobrania wydania są na stronie [Releases](https://github.com/kapi1944/Mapa_Dysk-w/releases) (archiwum ZIP z `MapaDyskow.exe`), a zbudowany plik z każdego pushu do main w zakładce Actions (workflow „Wydanie”).
 
-Aktualna wersja Assembly i FileVersion: **1.3.0.0** (`src\AssemblyInfo.cs`). Zasady bezpiecznych zmian: [DEVELOPMENT.md](DEVELOPMENT.md).
+Aktualna wersja Assembly i FileVersion: **1.3.1.0** (`src\AssemblyInfo.cs`). Zasady bezpiecznych zmian: [DEVELOPMENT.md](DEVELOPMENT.md).
