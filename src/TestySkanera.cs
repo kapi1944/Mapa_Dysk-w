@@ -22,6 +22,41 @@ public static class TestySkanera {
         PamiecPolecen(katalog,wyniki);
         UpsertIRezerwa(katalog,wyniki);
         MiejsceIPorzadki(katalog,wyniki);
+        LekkiSkan(katalog,wyniki);
+    }
+    // Odczyt folderu przez FindFirstFileEx daje to samo co DirectoryInfo; skan obniża priorytet wątku i odczytu, a postęp w oknie jest dławiony.
+    static void LekkiSkan(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"lekki-skan",(zrodla,sciezkaPamieci)=>{
+            Directory.CreateDirectory(Path.Combine(zrodla,"podfolder zażółć"));Directory.CreateDirectory(Path.Combine(zrodla,"pusty"));
+            byte[] tresc=new byte[4096];new Random(11).NextBytes(tresc);
+            File.WriteAllBytes(Path.Combine(zrodla,"kopia-1.bin"),tresc);File.WriteAllBytes(Path.Combine(zrodla,"podfolder zażółć","kopia-2.bin"),tresc);
+            File.WriteAllBytes(Path.Combine(zrodla,"bez rozszerzenia"),new byte[5]);
+            string ukryty=Path.Combine(zrodla,"ukryty.txt");File.WriteAllBytes(ukryty,new byte[17]);File.SetAttributes(ukryty,FileAttributes.Hidden);
+            var oczekiwane=new DirectoryInfo(zrodla).GetFileSystemInfos().ToDictionary(w=>w.FullName,StringComparer.OrdinalIgnoreCase);
+            var wpisy=Skaner.WpisyFolderu(zrodla);
+            Wymagaj(wpisy.Count==oczekiwane.Count&&wpisy.All(w=>oczekiwane.ContainsKey(w.Sciezka)),"FindFirstFileEx zwraca te same elementy co DirectoryInfo");
+            foreach(var w in wpisy){var o=oczekiwane[w.Sciezka];
+                Wymagaj(w.Nazwa==o.Name&&w.Atrybuty==(int)o.Attributes&&w.ZapisUtc==o.LastWriteTimeUtc&&w.JestFolderem==(o is DirectoryInfo),"Nazwa, atrybuty, data i rodzaj zgodne: "+w.Nazwa);
+                if(o is FileInfo)Wymagaj(w.Rozmiar==((FileInfo)o).Length,"Rozmiar zgodny: "+w.Nazwa);}
+            Wymagaj(Skaner.WpisyFolderu(Path.Combine(zrodla,"pusty")).Count==0,"Pusty folder nie ma elementów");
+            bool brak=false;try{Skaner.WpisyFolderu(Path.Combine(zrodla,"nie-ma-takiego"));}catch(IOException){brak=true;}
+            Wymagaj(brak,"Nieistniejący folder zgłasza błąd odczytu");
+            ThreadPriority wTrakcie=ThreadPriority.Highest,przed=ThreadPriority.Normal,po=ThreadPriority.Highest;long niskie=Skaner.LiczbaNiskichOdczytow;Exception blad=null;
+            var watek=new Thread(()=>{try{Thread.CurrentThread.Priority=ThreadPriority.Normal;przed=Thread.CurrentThread.Priority;
+                Skaner.Skanuj(zrodla,true,CancellationToken.None,komunikat=>{wTrakcie=Thread.CurrentThread.Priority;});po=Thread.CurrentThread.Priority;}catch(Exception e){blad=e;}});
+            watek.Start();watek.Join();if(blad!=null)throw blad;
+            Wymagaj(wTrakcie==ThreadPriority.BelowNormal,"Skan pracuje z obniżonym priorytetem wątku");
+            Wymagaj(po==przed,"Po skanie wątek wraca do poprzedniego priorytetu");
+            Wymagaj(Skaner.LiczbaNiskichOdczytow-niskie>=4,"Próbki i SHA-256 czytają pliki z niskim priorytetem wejścia/wyjścia");
+            using(var indeks=new Baza(Program.Indeks,false)){
+                Wymagaj(Liczba(indeks,"SELECT count(*) FROM pliki")==4&&Liczba(indeks,"SELECT lokalizacje FROM grupy_duplikatow")==2,"Lekki skan daje pełny indeks i grupę duplikatów");
+                Wymagaj(Liczba(indeks,"SELECT rozmiar FROM pliki WHERE sciezka=?",ukryty)==17&&Liczba(indeks,"SELECT count(*) FROM pliki WHERE sciezka=? AND typ='inne'",Path.Combine(zrodla,"bez rozszerzenia"))==1,"Ukryty plik i plik bez rozszerzenia trafiają do indeksu");
+            }
+            int pokazane=0;var ogranicznik=Program.OgranicznikPostepu(t=>pokazane++,10000);
+            for(int i=0;i<5000;i++)ogranicznik("plik "+i);
+            Wymagaj(pokazane==1,"Postęp skanu w oknie jest dławiony (pierwszy komunikat od razu, kolejne najwyżej co odstęp)");
+        });
+        wyniki.Add("Lekki skan: odczyt folderu FindFirstFileEx zgodny z DirectoryInfo, niski priorytet wątku i odczytu, dławiony postęp: OK");
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);

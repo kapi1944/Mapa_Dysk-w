@@ -2,6 +2,14 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.0.0** (wydanie `v1.3.0` na GitHubie). Wcześniejsze etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-12-12 — lekki skan
+
+- Wątek skanu pracuje z obniżonym priorytetem (BelowNormal): okno aplikacji i inne programy pozostają płynne, a gdy procesor jest wolny, skan dostaje go w całości. Po skanie wątek wraca do poprzedniego priorytetu.
+- Próbki i SHA-256 czytają pliki z niskim priorytetem wejścia/wyjścia (`IoPriorityHintLow`): inne programy dostają dysk pierwsze, bez konkurencji odczyt ma pełną prędkość.
+- Odczyt folderu w skanie przez `FindFirstFileEx` (bez krótkich nazw 8.3, większe porcje danych z dysku) zamiast obiektów `DirectoryInfo`. Na rozgrzanej pamięci podręcznej czas jest taki sam (ok. 70 ms na 60 000 plików); zysk może wystąpić przy zimnym dysku, czego test nie mierzy.
+- Postęp skanu trafia do okna najwyżej co 100 ms, zamiast przy każdym pliku.
+- Test `LekkiSkan` w `TestySkanera.cs`.
+
 ## 2026-12-11 — wersja 1.3.0: wydanie na GitHubie
 
 - Workflow `.github/workflows/wydanie.yml` buduje `MapaDyskow.exe` na Windows: po pushu do main plik do pobrania w zakładce Actions, po tagu `v*` wydanie z archiwum ZIP.
