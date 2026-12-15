@@ -68,7 +68,7 @@ public sealed partial class OknoGlowne {
         var wybor=lista.Visibility==Visibility.Visible?lista.SelectedItems.Cast<Wiersz>().ToList():zaznaczone.ToList();
         if(wybor.Count==1){PokazSzczegoly(wybor[0]);return;}
         RozpocznijInformacje();if(!Kafelki.Ustawienia.PanelSzczegolow)return;
-        if(wybor.Count==0){szczegoly.Children.Add(Program.Tekst("Wybierz element, aby zobaczyć informacje.",14,"#C1B8AB"));return;}
+        if(wybor.Count==0){szczegoly.Children.Add(Program.Tekst("Wybierz element, aby zobaczyć informacje.",14,"#CBBDA9"));return;}
         var sekcja=SekcjaInformacji("PODSTAWOWE");WartoscInformacji(sekcja,"Zaznaczono",wybor.Count+" elementów");WartoscInformacji(sekcja,"Pliki",wybor.Count(w=>w.Rodzaj=="plik").ToString());WartoscInformacji(sekcja,"Foldery",wybor.Count(w=>w.Rodzaj=="folder").ToString());
         // Nie sumujemy rodzica i jego potomków drugi raz.
         var niezalezne=wybor.Where(w=>!wybor.Any(p=>p!=w&&p.Rodzaj=="folder"&&w.Sciezka.StartsWith(p.Sciezka.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))).ToList();
@@ -77,7 +77,7 @@ public sealed partial class OknoGlowne {
     }
     void RozpocznijInformacje(){++wersjaInformacji;if(anulowanieInformacji!=null){anulowanieInformacji.Cancel();anulowanieInformacji.Dispose();}anulowanieInformacji=new CancellationTokenSource();szczegoly.Children.Clear();}
     StackPanel SekcjaInformacji(string nazwa){bool rozwinieta;var zawartosc=new StackPanel();var sekcja=new Expander {Header=nazwa,Content=zawartosc,IsExpanded=!Kafelki.Ustawienia.SekcjePanelu.TryGetValue(nazwa,out rozwinieta)||rozwinieta,Margin=new Thickness(0,8,0,4),Foreground=Brushes.White};sekcja.Expanded+=(s,e)=>{Kafelki.Ustawienia.SekcjePanelu[nazwa]=true;Kafelki.Zapisz();};sekcja.Collapsed+=(s,e)=>{Kafelki.Ustawienia.SekcjePanelu[nazwa]=false;Kafelki.Zapisz();};szczegoly.Children.Add(sekcja);return zawartosc;}
-    static void WartoscInformacji(StackPanel panel,string nazwa,string wartosc){if(String.IsNullOrWhiteSpace(wartosc))return;panel.Children.Add(Program.Tekst(nazwa,10,"#C1B39D"));panel.Children.Add(Program.Tekst(wartosc,13,"#F1EEEA"));}
+    static void WartoscInformacji(StackPanel panel,string nazwa,string wartosc){if(String.IsNullOrWhiteSpace(wartosc))return;panel.Children.Add(Program.Tekst(nazwa,10,"#C1B39D"));panel.Children.Add(Program.Tekst(wartosc,13,"#F4ECE0"));}
     async void PokazSzczegoly(Wiersz element){
         RozpocznijInformacje();int numerInformacji=wersjaInformacji;var token=anulowanieInformacji.Token;if(!Kafelki.Ustawienia.PanelSzczegolow)return;
         if(element.Rodzaj=="duplikat"){PokazGrupeDuplikatow(element);return;}

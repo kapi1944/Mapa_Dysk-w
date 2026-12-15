@@ -18,7 +18,7 @@ public sealed partial class OknoGlowne {
     }
     void OtworzMiejsceAplikacji(){
         if(oknoMiejsca!=null){oknoMiejsca.Activate();return;}
-        var okno=new Window {Owner=Okno,Title="Miejsce zajmowane przez Mapę Dysków",Width=640,Height=620,MinWidth=480,MinHeight=420,Background=Program.Kolor("#282018"),Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var okno=new Window {Owner=Okno,Title="Miejsce zajmowane przez Mapę Dysków",Width=640,Height=620,MinWidth=480,MinHeight=420,Background=Program.Kolor("#2C2219"),Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner};okno.Resources=Program.Zasoby;
         oknoMiejsca=okno;okno.Closed+=(s,e)=>oknoMiejsca=null;
         var panel=new StackPanel {Margin=new Thickness(24)};
         okno.Content=new ScrollViewer {Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
@@ -41,7 +41,7 @@ public sealed partial class OknoGlowne {
                     wiersz.ColumnDefinitions.Add(new ColumnDefinition());wiersz.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
                     var opis=new StackPanel();
                     opis.Children.Add(Program.Tekst(pozycja.Nazwa,14,pozycja.Klucz=="razem"?"#F9F7F3":"#EDE7DD"));
-                    opis.Children.Add(Program.Tekst(pozycja.Opis,11,"#A79C8B"));
+                    opis.Children.Add(Program.Tekst(pozycja.Opis,11,"#AC9D88"));
                     var wartosc=Program.Tekst(MiejsceAplikacji.Opis(pozycja),14,"#F9F7F3");
                     wartosc.TextWrapping=TextWrapping.NoWrap;wartosc.Margin=new Thickness(16,4,0,4);wartosc.HorizontalAlignment=HorizontalAlignment.Right;
                     Grid.SetColumn(wartosc,1);wiersz.Children.Add(opis);wiersz.Children.Add(wartosc);lista.Children.Add(wiersz);
