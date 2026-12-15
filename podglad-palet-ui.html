@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Mapa Dysków — 4 warianty palety bursztynowo-miodowej</title>
+<style>
+  :root { color-scheme: dark; font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; }
+  body { margin: 0; background: #0d0b09; color: #eee6da; padding: 32px; }
+  h1 { font-size: 1.6rem; font-weight: 650; margin: 0 0 6px; letter-spacing: -.02em; }
+  .wstep { color: #b9ad9b; max-width: 1100px; font-size: .95rem; line-height: 1.6; margin: 0 0 12px; }
+  .zasady { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 32px; padding: 0; list-style: none; }
+  .zasady li { font-size: .8rem; padding: 6px 10px; border: 1px solid #3a3127; border-radius: 7px; color: #d8cdbd; background: #191511; }
+  .wariant { margin: 0 0 56px; }
+  .wariant > header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  .wariant h2 { margin: 0; font-size: 1.3rem; }
+  .wariant .podtytul { color: #b9ad9b; font-size: .92rem; }
+  .uklad { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .tokeny { display: grid; gap: 6px; font-size: .8rem; }
+  .token { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 4px 0; }
+  .token i { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #ffffff22; }
+  .token code { color: #a99d8b; font-size: .76rem; }
+  .kontrasty { margin-top: 10px; display: grid; gap: 4px; font-size: .78rem; }
+  .kontrasty div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 6px; background: #17130f; }
+  .ok { color: #a9d9a0; } .slabo { color: #f0b37c; }
+
+  /* ---------- makieta aplikacji, sterowana zmiennymi ---------- */
+  .app { font-size: 13px; background: var(--tlo); color: var(--tekst); border: 1px solid var(--linia); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px #0008; position: relative; }
+  .gora { display: grid; grid-template-columns: 230px 1fr auto; align-items: center; gap: 16px; padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--linia); }
+  .marka b { display: block; font-size: 19px; letter-spacing: .01em; }
+  .marka small { color: var(--tekst2); font-size: 12px; }
+  .szukaj { height: 40px; border-radius: 7px; background: var(--pole); border: 1px solid var(--linia-mocna); color: var(--tekst3); display: flex; align-items: center; padding: 0 12px; font-size: 13px; }
+  .akcje { display: flex; gap: 6px; }
+  .btn { height: 40px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--btn-ramka); background: var(--btn); color: var(--tekst); display: inline-flex; align-items: center; font-size: 13px; white-space: nowrap; }
+  .btn.cta { background: var(--cta); border-color: var(--cta); color: var(--cta-tekst); font-weight: 600; }
+  .btn.cta:hover { background: var(--cta-hover); }
+  .btn.off { background: var(--off); border-color: var(--off-ramka); color: var(--off-tekst); }
+  .btn.fokus { outline: 3px solid var(--fokus); outline-offset: 3px; }
+  .srodek { display: grid; grid-template-columns: 230px 1fr 250px; min-height: 520px; }
+  .bok { background: var(--bok); border-right: 1px solid var(--linia); padding: 16px 12px; }
+  .podpis { color: var(--tekst3); font-size: 11px; font-weight: 700; letter-spacing: .09em; margin: 4px 10px 10px; }
+  .menu { display: grid; gap: 3px; margin-bottom: 22px; }
+  .menu a { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 7px; border: 1px solid transparent; color: var(--menu-tekst); text-decoration: none; }
+  .menu a:hover { background: var(--hover); }
+  .menu a.aktywna { background: var(--aktywna); border-color: var(--aktywna-ramka); color: var(--aktywna-tekst); font-weight: 600; }
+  .drzewo { color: var(--menu-tekst); padding: 4px 12px; }
+  .tresc { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; position: relative; }
+  .tytul { display: flex; align-items: center; gap: 6px; }
+  .tytul h3 { margin: 0 8px; font-size: 23px; font-weight: 600; color: var(--naglowek); flex: 1; }
+  .ikon { width: 40px; justify-content: center; padding: 0; }
+  .sciezka { color: var(--tekst2); font-size: 13px; }
+  .opis { display: flex; justify-content: space-between; color: var(--tekst2); font-size: 12.5px; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--tekst); }
+  .chk i { width: 15px; height: 15px; border-radius: 4px; border: 1px solid var(--linia-mocna); background: var(--pole); display: inline-grid; place-items: center; font-style: normal; font-size: 11px; }
+  .chk i.on { background: var(--cta); border-color: var(--cta); color: var(--cta-tekst); }
+  .tabela { border: 1px solid var(--linia); border-radius: 12px; overflow: hidden; background: var(--panel); }
+  .wiersz { display: grid; grid-template-columns: 1fr 90px 70px; padding: 0 14px; min-height: 40px; align-items: center; border-top: 1px solid var(--linia-cicha); }
+  .wiersz.nag { background: var(--naglowek-tabeli); color: var(--tekst2); font-size: 12px; border-top: 0; min-height: 34px; }
+  .wiersz.zazn { background: var(--zazn); color: var(--zazn-tekst); box-shadow: inset 0 0 0 1px var(--zazn-ramka); }
+  .wiersz span:not(:first-child) { text-align: right; color: var(--tekst2); }
+  .wiersz.zazn span { color: inherit; }
+  .status { display: inline-flex; gap: 6px; align-items: center; font-size: 11.5px; padding: 2px 8px; border-radius: 99px; margin-left: 8px; }
+  .status.ost { background: var(--ost-tlo); color: var(--ost-tekst); }
+  .status.ok { background: var(--ok-tlo); color: var(--ok-tekst); }
+  .stopka { display: flex; justify-content: space-between; align-items: center; color: var(--tekst3); font-size: 12px; }
+  .info { background: var(--panel); border-left: 1px solid var(--linia); padding: 16px; }
+  .info h4 { margin: 0 0 14px; font-size: 11px; letter-spacing: .09em; color: var(--tekst2); }
+  .info p { color: var(--tekst2); font-size: 12.5px; line-height: 1.5; }
+  .info .duzy { color: var(--naglowek); font-size: 17px; margin: 0 0 6px; }
+  .pasek { background: var(--panel); border-top: 1px solid var(--linia); color: var(--tekst2); font-size: 12px; padding: 8px 18px; display: flex; justify-content: space-between; }
+
+  /* okno dialogowe */
+  .dialog { position: absolute; left: 50%; top: 150px; transform: translateX(-38%); width: 520px; background: var(--dialog); border: 1px solid var(--linia-mocna); border-radius: 12px; box-shadow: 0 18px 48px #000a; overflow: hidden; }
+  .dialog .belka { background: var(--belka); color: var(--tekst); font-size: 12px; padding: 8px 12px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--linia); }
+  .dialog .ciało { padding: 18px 20px 20px; display: grid; gap: 12px; }
+  .dialog h5 { margin: 0; font-size: 20px; font-weight: 600; color: var(--naglowek); }
+  .dialog p { margin: 0; color: var(--tekst2); font-size: 12.5px; line-height: 1.5; }
+  .dialog .pole { height: 38px; border-radius: 7px; background: var(--pole); border: 1px solid var(--linia-mocna); color: var(--tekst); display: flex; align-items: center; padding: 0 12px; }
+  .dialog .rzad { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dialog .postep { height: 6px; border-radius: 99px; background: var(--off); overflow: hidden; }
+  .dialog .postep i { display: block; height: 100%; width: 62%; background: var(--cta); }
+
+  /* ---------- 4 warianty ---------- */
+  .w1 { /* Miód klasyczny — obecne tło, poprawione akcenty */
+    --tlo:#1D1711; --panel:#282018; --bok:#231B14; --dialog:#2B2219; --belka:#33281D; --pole:#1A140F;
+    --linia:#493C30; --linia-mocna:#66533F; --linia-cicha:#3A2F25;
+    --tekst:#F1EAE0; --tekst2:#C4B7A4; --tekst3:#A69885; --naglowek:#FAF3E8; --menu-tekst:#DCD1C2;
+    --btn:#3C3024; --btn-ramka:#5A4936; --hover:#33281D;
+    --cta:#E0A23C; --cta-hover:#EDB453; --cta-tekst:#21170A;
+    --aktywna:#4A3416; --aktywna-ramka:#7A5520; --aktywna-tekst:#F5C772;
+    --zazn:#4A3416; --zazn-ramka:#8A6125; --zazn-tekst:#FBE3B5;
+    --off:#2F261D; --off-ramka:#45392C; --off-tekst:#8F8270; --fokus:#F5C772;
+    --naglowek-tabeli:#30261C;
+    --ost-tlo:#43301A; --ost-tekst:#F2C77F; --ok-tlo:#28331F; --ok-tekst:#B9D7A2;
+  }
+  .w2 { /* Bursztyn nocny — ciemniejsze espresso, akcent obramowaniem */
+    --tlo:#14110D; --panel:#1C1813; --bok:#18140F; --dialog:#211C16; --belka:#26201A; --pole:#110E0B;
+    --linia:#352C22; --linia-mocna:#54452F; --linia-cicha:#2A231B;
+    --tekst:#EFE7DB; --tekst2:#BFB2A0; --tekst3:#9E907C; --naglowek:#FBF4E9; --menu-tekst:#D6CBBB;
+    --btn:#2A231B; --btn-ramka:#4A3D2D; --hover:#241E17;
+    --cta:#F0B44C; --cta-hover:#F7C46A; --cta-tekst:#1E1407;
+    --aktywna:#2E2414; --aktywna-ramka:#C88D2E; --aktywna-tekst:#F7C66A;
+    --zazn:#2E2414; --zazn-ramka:#C88D2E; --zazn-tekst:#F9E2B4;
+    --off:#221C15; --off-ramka:#382E23; --off-tekst:#857865; --fokus:#F7C66A;
+    --naglowek-tabeli:#221C15;
+    --ost-tlo:#3A2A14; --ost-tekst:#F4C673; --ok-tlo:#1F2B1C; --ok-tekst:#B2D49C;
+  }
+  .w3 { /* Plaster miodu — pełne bursztynowe wypełnienie aktywnej pozycji */
+    --tlo:#221A12; --panel:#2C2219; --bok:#271E16; --dialog:#30251B; --belka:#3A2D20; --pole:#1E1710;
+    --linia:#4F4032; --linia-mocna:#6E5944; --linia-cicha:#3E3227;
+    --tekst:#F4ECE0; --tekst2:#CBBDA9; --tekst3:#AC9D88; --naglowek:#FFF7EB; --menu-tekst:#E2D6C5;
+    --btn:#41331F; --btn-ramka:#634D33; --hover:#382B1E;
+    --cta:#E8A93F; --cta-hover:#F2BA58; --cta-tekst:#221607;
+    --aktywna:#D9982E; --aktywna-ramka:#D9982E; --aktywna-tekst:#1F1406;
+    --zazn:#5A3F19; --zazn-ramka:#B8812C; --zazn-tekst:#FFE6B8;
+    --off:#33281D; --off-ramka:#4A3C2E; --off-tekst:#968873; --fokus:#FFD27A;
+    --naglowek-tabeli:#35291D;
+    --ost-tlo:#4A3519; --ost-tekst:#F6CD86; --ok-tlo:#2C3822; --ok-tekst:#BFDCA6;
+  }
+  .w4 { /* Grafit i miód — neutralne powierzchnie, miód tylko jako akcent */
+    --tlo:#161513; --panel:#1F1D1A; --bok:#1A1917; --dialog:#24221F; --belka:#2A2824; --pole:#131210;
+    --linia:#36332E; --linia-mocna:#57524A; --linia-cicha:#2B2925;
+    --tekst:#EDEAE4; --tekst2:#B9B3A9; --tekst3:#9A948A; --naglowek:#F8F5F0; --menu-tekst:#D3CEC6;
+    --btn:#2B2925; --btn-ramka:#4A463F; --hover:#262420;
+    --cta:#E5A84A; --cta-hover:#F0BA63; --cta-tekst:#1C1408;
+    --aktywna:#3B2E1A; --aktywna-ramka:#5E4724; --aktywna-tekst:#F3C677;
+    --zazn:#3B2E1A; --zazn-ramka:#9C7130; --zazn-tekst:#F8E0B2;
+    --off:#23211E; --off-ramka:#36332E; --off-tekst:#827C72; --fokus:#F3C677;
+    --naglowek-tabeli:#24221F;
+    --ost-tlo:#3A2D19; --ost-tekst:#EFC47C; --ok-tlo:#232D20; --ok-tekst:#B4D19F;
+  }
+  .przed { border: 1px dashed #6b5a45; border-radius: 12px; padding: 14px 18px; margin-bottom: 40px; color: #c9bba7; font-size: .9rem; line-height: 1.6; }
+  .przed b { color: #f0e4d2; }
+  .probka { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin: 0 3px; border: 1px solid #fff3; }
+</style>
+</head>
+<body>
+<h1>Mapa Dysków — 4 warianty palety bursztynowo-miodowej</h1>
+<p class="wstep">Każdy wariant pokazuje ten sam ekran: aktywny moduł w menu, zaznaczony wiersz listy, przyciski (główny, zwykły, nieaktywny, z fokusem) i okno „Odśwież indeks”. Po prawej stronie są tokeny kolorów i kontrast WCAG liczony na żywo.</p>
+<ul class="zasady">
+  <li>Turkus usunięty: aktywny moduł i zaznaczenie w bursztynie</li>
+  <li>Pełne powierzchnie, głębia z obramowania i cienia</li>
+  <li>Promień: panele 12 px, kontrolki 7 px</li>
+  <li>Aktywna pozycja: kolor i obramowanie, bez bocznego paska</li>
+  <li>Bursztynowe CTA tylko dla akcji głównej</li>
+  <li>Przyciski nieaktywne ciemne i czytelne (nie jasnoszare)</li>
+  <li>Pola tekstowe ciemne, bez białego tła</li>
+  <li>Widoczny fokus 3 px</li>
+  <li>Drobne teksty ≥ 12 px</li>
+  <li>Statusy z tekstem, nie tylko kolorem</li>
+</ul>
+
+<div class="przed">
+  <b>Problemy na obecnym ekranie:</b> aktywny moduł <span class="probka" style="background:#1C4442"></span>#1C4442 z tekstem <span class="probka" style="background:#9FE0DA"></span>#9FE0DA i zaznaczenie wiersza <span class="probka" style="background:#1F4A47"></span>#1F4A47 są turkusowe. Nieaktywne przyciski w oknie skanu mają jasnoszare tło z prawie niewidocznym tekstem. Etykieta checkboxa w oknie jest za ciemna. Pole ścieżki jest białe. Pasek tytułu okna dialogowego jest zielony, bo bierze kolor akcentu Windows: w Windows 11 da się go nadpisać kolorem palety przez <code>DwmSetWindowAttribute</code> (DWMWA_CAPTION_COLOR).
+</div>
+
+<template id="makieta">
+  <div class="app">
+    <div class="gora">
+      <div class="marka"><b>MAPA DYSKÓW</b><small>Lokalny indeks • bez usuwania i przenoszenia</small></div>
+      <div class="szukaj">Szukaj nazwy lub ścieżki…</div>
+      <div class="akcje"><span class="btn">Wyszukaj…</span><span class="btn">Wygląd</span><span class="btn">Miejsce</span><span class="btn">Porównaj lokalizacje</span><span class="btn cta">Odśwież skan</span></div>
+    </div>
+    <div class="srodek">
+      <nav class="bok">
+        <div class="podpis">SZYBKI PRZEGLĄD</div>
+        <div class="menu">
+          <a>Największe foldery</a><a>Największe pliki</a><a>Zgrywy telefonów</a><a>Filmy</a><a>Zdjęcia</a><a>Archiwa i backupy</a><a>Potwierdzone duplikaty</a><a class="aktywna">Foldery wymagające uwagi</a><a>Potencjalnie odzyskiwane miejsce</a>
+        </div>
+        <div class="podpis">DYSKI I FOLDERY</div>
+        <div class="drzewo">▸ C:</div>
+        <div class="drzewo">▸ D:</div>
+      </nav>
+      <main class="tresc">
+        <div class="tytul"><span class="btn ikon">←</span><span class="btn ikon off">→</span><span class="btn ikon">↑</span><h3>Foldery wymagające uwagi</h3><span class="btn off">Nowy folder</span></div>
+        <div class="sciezka">Indeks wszystkich dysków</div>
+        <div class="opis"><span>Rozmiary rekursywne • nie sumuj rodzica z potomkami</span><span class="chk"><i></i>Pokaż systemowe</span></div>
+        <div><span class="btn">Wyświetl ▾</span> <span class="btn">Sortuj ▾</span> <span class="btn fokus">Informacje o folderze</span></div>
+        <div class="tabela">
+          <div class="wiersz nag"><span>Nazwa</span><span>Rozmiar</span><span>Pliki</span></div>
+          <div class="wiersz"><span>C:\Users\Kacper\Downloads <span class="status ost">⚠ Duży i stary</span></span><span>48,2 GB</span><span>3 412</span></div>
+          <div class="wiersz zazn"><span>C:\Users\Kacper\Videos\Telefon_2024</span><span>31,7 GB</span><span>1 208</span></div>
+          <div class="wiersz"><span>D:\Backup\Laptop_stary <span class="status ok">✓ Sprawdzony</span></span><span>22,9 GB</span><span>58 113</span></div>
+          <div class="wiersz"><span>C:\ProgramData\Temp_instalatory</span><span>9,4 GB</span><span>211</span></div>
+        </div>
+        <div class="stopka"><span>Ctrl / Shift: zaznaczanie • dwuklik: otwórz</span><span><span class="btn off">‹ Poprzednia</span> Strona 1 <span class="btn">Następna ›</span></span></div>
+
+        <div class="dialog">
+          <div class="belka"><span>Odśwież skan — tylko odczyt źródeł</span><span>—  ☐  ✕</span></div>
+          <div class="ciało">
+            <h5>Odśwież indeks</h5>
+            <p>Aktualizowana jest wyłącznie baza aplikacji. Pliki źródłowe nie są usuwane, przenoszone ani nadpisywane.</p>
+            <div class="pole">C:\</div>
+            <span class="btn" style="justify-content:center">Wybierz folder…</span>
+            <span class="chk"><i class="on">✓</i>Potwierdzaj nowe duplikaty pełnym SHA-256</span>
+            <p>C:\ • odczytano 357 000 plików</p>
+            <div class="postep"><i></i></div>
+            <div class="rzad"><span class="btn off">Skanuj folder</span><span class="btn off">Skanuj dysk</span><span class="btn off">Wszystkie dyski</span><span class="btn">Anuluj skan</span></div>
+          </div>
+        </div>
+      </main>
+      <aside class="info">
+        <h4>PANEL INFORMACJI</h4>
+        <p class="duzy">Brak elementów w tym widoku.</p>
+        <p>Rozpocznij od wybrania folderu lub dysku. Skan zapisze wyniki w lokalnym indeksie aplikacji.</p>
+        <span class="btn" style="width:100%;justify-content:center;box-sizing:border-box">Wybierz folder do skanowania…</span>
+      </aside>
+    </div>
+    <div class="pasek"><span>C:\ • odczytano 357 000 plików</span><span>Dane z indeksu • tworzenie folderów i zmiana nazw</span></div>
+  </div>
+</template>
+
+<section class="wariant" data-klasa="w1">
+  <header><h2>A · Miód klasyczny</h2><span class="podtytul">Obecne brązowe tła bez zmian. Aktywny moduł i zaznaczenie w przyciemnionym bursztynie z miodowym tekstem. Najmniejsza zmiana.</span></header>
+</section>
+<section class="wariant" data-klasa="w2">
+  <header><h2>B · Bursztyn nocny</h2><span class="podtytul">Ciemniejsze tła w odcieniu espresso. Aktywna pozycja wyróżniona bursztynowym obramowaniem. Spokojny, „premium” wygląd.</span></header>
+</section>
+<section class="wariant" data-klasa="w3">
+  <header><h2>C · Plaster miodu</h2><span class="podtytul">Cieplejsze, jaśniejsze tła. Aktywny moduł z pełnym bursztynowym wypełnieniem i ciemnym tekstem. Najmocniejsze wskazanie, gdzie jesteś.</span></header>
+</section>
+<section class="wariant" data-klasa="w4">
+  <header><h2>D · Grafit i miód</h2><span class="podtytul">Neutralne grafitowe tła, miód tylko w akcentach (menu, zaznaczenie, CTA). Najwięcej czytelności i najmniej brązu.</span></header>
+</section>
+
+<script>
+  const szablon = document.getElementById('makieta');
+  const tokeny = [
+    ['Tło', '--tlo'], ['Panel', '--panel'], ['Obramowanie', '--linia'], ['Tekst', '--tekst'], ['Tekst drugorzędny', '--tekst2'],
+    ['CTA', '--cta'], ['Aktywny moduł — tło', '--aktywna'], ['Aktywny moduł — tekst', '--aktywna-tekst'], ['Zaznaczenie wiersza', '--zazn'], ['Nieaktywny — tekst', '--off-tekst'], ['Fokus', '--fokus']
+  ];
+  const pary = [
+    ['Tekst / tło', '--tekst', '--tlo', 4.5], ['Tekst drugorzędny / panel', '--tekst2', '--panel', 4.5], ['Tekst drobny / panel', '--tekst3', '--panel', 4.5],
+    ['Aktywny moduł', '--aktywna-tekst', '--aktywna', 4.5], ['CTA', '--cta-tekst', '--cta', 4.5], ['Zaznaczony wiersz', '--zazn-tekst', '--zazn', 4.5],
+    ['Nieaktywny przycisk', '--off-tekst', '--off', 3], ['Fokus / tło', '--fokus', '--tlo', 3]
+  ];
+  const lum = h => { const c = [1,3,5].map(i => parseInt(h.slice(i, i+2), 16) / 255).map(v => v <= .03928 ? v/12.92 : ((v+.055)/1.055) ** 2.4); return .2126*c[0] + .7152*c[1] + .0722*c[2]; };
+  const kontrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  document.querySelectorAll('.wariant').forEach(w => {
+    const uklad = document.createElement('div'); uklad.className = 'uklad';
+    const kopia = szablon.content.cloneNode(true); const app = kopia.querySelector('.app'); app.classList.add(w.dataset.klasa);
+    uklad.appendChild(kopia); w.appendChild(uklad);
+    const s = getComputedStyle(app); const v = n => s.getPropertyValue(n).trim();
+    const bok = document.createElement('div'); bok.className = 'tokeny';
+    bok.innerHTML = tokeny.map(([n, t]) => `<div class="token"><i style="background:${v(t)}"></i><span>${n}</span><code>${v(t)}</code></div>`).join('') +
+      '<div class="kontrasty">' + pary.map(([n, a, b, prog]) => { const k = kontrast(v(a), v(b)); return `<div><span>${n}</span><span class="${k >= prog ? 'ok' : 'slabo'}">${k.toFixed(1)}:1 ${k >= prog ? '✓' : '△'}</span></div>`; }).join('') + '</div>';
+    uklad.appendChild(bok);
+  });
+</script>
+</body>
+</html>
