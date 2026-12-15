@@ -216,7 +216,7 @@ public sealed class OknoWyszukiwania {
         otworzFolder=otworz;kryteria=Kopia(Kafelki.Ustawienia.OstatnieWyszukiwanie)??new KryteriaWyszukiwania();
         if(!String.IsNullOrEmpty(poczatkowyZakres))kryteria.Zakresy=new List<string>{poczatkowyZakres};
         if(kryteria.Warunki.Count==0)kryteria.Warunki.Add(new WarunekWyszukiwania());
-        Okno=new Window {Title="Wyszukiwanie zaawansowane — Mapa dysków",Width=1320,Height=860,MinWidth=900,MinHeight=560,Background=Program.Kolor("#221A12"),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),WindowStartupLocation=WindowStartupLocation.CenterOwner};Okno.Resources=Program.Zasoby;
+        Okno=new Window {Title="Wyszukiwanie zaawansowane — Mapa dysków",Width=1320,Height=860,MinWidth=900,MinHeight=560,Background=Program.Kolor("#221A12"),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),WindowStartupLocation=Program.Wysrodkuj,Left=Program.StartX,Top=Program.StartY};Okno.Resources=Program.Zasoby;
         var uklad=new Grid {Margin=new Thickness(18)};foreach(var wysokosc in new[]{GridLength.Auto,GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})uklad.RowDefinitions.Add(new RowDefinition {Height=wysokosc});Okno.Content=uklad;
 
         // Zakres

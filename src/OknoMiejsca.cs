@@ -18,7 +18,7 @@ public sealed partial class OknoGlowne {
     }
     void OtworzMiejsceAplikacji(){
         if(oknoMiejsca!=null){oknoMiejsca.Activate();return;}
-        var okno=new Window {Owner=Okno,Title="Miejsce zajmowane przez Mapę Dysków",Width=640,Height=620,MinWidth=480,MinHeight=420,Background=Program.Kolor("#2C2219"),Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner};okno.Resources=Program.Zasoby;
+        var okno=new Window {Owner=Okno,Title="Miejsce zajmowane przez Mapę Dysków",Width=640,Height=620,MinWidth=480,MinHeight=420,Background=Program.Kolor("#2C2219"),Foreground=Brushes.White,WindowStartupLocation=Program.Wysrodkuj,Left=Program.StartX,Top=Program.StartY};okno.Resources=Program.Zasoby;
         oknoMiejsca=okno;okno.Closed+=(s,e)=>oknoMiejsca=null;
         var panel=new StackPanel {Margin=new Thickness(24)};
         okno.Content=new ScrollViewer {Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};

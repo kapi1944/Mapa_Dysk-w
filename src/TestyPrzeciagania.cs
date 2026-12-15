@@ -46,6 +46,13 @@ public static class TestyPrzeciagania {
             Wymagaj(Program.Zasoby==null||okno.Resources==Program.Zasoby,"Każde okno dostaje wspólne style palety");
             Wymagaj(!Oprawa.CzyWarstwowe(uchwyt),"Oprawa okna nie zostawia go półprzezroczystego");
         }finally{okno.Close();}
+        // Okna testów stoją poza ekranem i nie łapią kliknięć; zapis poza katalogiem próby jest odrzucany.
+        Wymagaj(Program.TrybTestowy,"Testy działają w trybie testowym");
+        var probne=new Window {Width=300,Height=200,ShowActivated=false,ShowInTaskbar=false};Program.PozaEkranem(probne);
+        Wymagaj(probne.Left+probne.Width<SystemParameters.VirtualScreenLeft&&probne.Top+probne.Height<SystemParameters.VirtualScreenTop,"Okno testowe stoi poza wszystkimi ekranami");
+        string poza=Path.GetDirectoryName(katalog.TrimEnd('\\'));bool odrzucono=false;
+        try{OperacjePlikowe.NowyFolder(poza);}catch(InvalidOperationException){odrzucono=true;}
+        Wymagaj(odrzucono&&!Directory.Exists(Path.Combine(poza,"Nowy folder")),"Test nie utworzy folderu poza katalogiem próby");
         wyniki.Add("Przeciąganie jako kopia i półprzezroczystość okna przy przesuwaniu");
     }
 }

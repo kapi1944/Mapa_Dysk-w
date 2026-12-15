@@ -22,16 +22,22 @@ public static class OperacjePlikowe {
     public static string Podmien(string sciezka,string stara,string nowa){if(String.IsNullOrEmpty(sciezka))return sciezka;if(sciezka.Equals(stara,StringComparison.OrdinalIgnoreCase))return nowa;return sciezka.StartsWith(stara.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase)?nowa+sciezka.Substring(stara.Length):sciezka;}
     public static bool ZmieniaRozszerzenie(string stara,string nowa){return !Path.GetExtension(stara).Equals(Path.GetExtension(nowa),StringComparison.OrdinalIgnoreCase);}
     public static int DlugoscZaznaczenia(string nazwa,bool plik){int dlugosc=plik?nazwa.Length-Path.GetExtension(nazwa).Length:nazwa.Length;return dlugosc>0?dlugosc:nazwa.Length;}
+    // W testach zapis (nowy folder, zmiana nazwy) jest dozwolony wyłącznie wewnątrz katalogu próby.
+    internal static string KatalogTestowy;
+    static void SprawdzZakresTestu(string sciezka){
+        if(KatalogTestowy==null)return;string katalog=Path.GetFullPath(KatalogTestowy).TrimEnd('\\')+"\\";
+        if(!Path.GetFullPath(sciezka).StartsWith(katalog,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Test próbował zmienić element poza katalogiem próby: "+sciezka);
+    }
     static void SprawdzFolder(string folder){if(!Path.IsPathRooted(folder)||!Directory.Exists(folder))throw new DirectoryNotFoundException();}
     static void BladWindows(){int kod=Marshal.GetLastWin32Error();if(kod==5)throw new UnauthorizedAccessException();if(kod==206)throw new PathTooLongException();if(kod==183||kod==80)throw new IOException("Element o tej nazwie już istnieje.");throw new IOException(new Win32Exception(kod).Message);}
     public static string Komunikat(Exception blad){if(blad is UnauthorizedAccessException)return "Windows odmówił dostępu do tej lokalizacji.";if(blad is PathTooLongException)return "Ścieżka lub nazwa jest zbyt długa.";if(blad is DirectoryNotFoundException||blad is DriveNotFoundException)return "Folder nie istnieje lub dysk jest niedostępny.";if(blad is ArgumentException||blad is NotSupportedException)return "Ścieżka lub nazwa jest nieprawidłowa.";return blad is IOException?"Operacja nie powiodła się. "+blad.Message:"Nie udało się zaktualizować indeksu. Odśwież folder klawiszem F5.";}
     public static string NowyFolder(string folder){
-        SprawdzFolder(folder);string nowa;
+        SprawdzZakresTestu(folder);SprawdzFolder(folder);string nowa;
         for(int numer=1;;numer++){nowa=Path.Combine(folder,numer==1?"Nowy folder":"Nowy folder ("+numer+")");if(UtworzKatalog(nowa,IntPtr.Zero))break;int kod=Marshal.GetLastWin32Error();if(kod!=183&&kod!=80)BladWindows();}
         try{using(var baza=new Baza(Program.Indeks,true)){baza.Wykonaj("BEGIN IMMEDIATE");try{DodajFolder(baza,new DirectoryInfo(nowa),true);PrzeliczRodzicow(baza,folder);baza.Wykonaj("COMMIT");}catch{baza.Wykonaj("ROLLBACK");throw;}}}catch(Exception blad){throw new IOException("Folder utworzono: "+nowa+". Indeks nie został zaktualizowany; użyj F5. "+Komunikat(blad));}return nowa;
     }
     public static string ZmienNazwe(string stara,string nazwa,bool jestFolder){
-        if(((File.GetAttributes(stara)&FileAttributes.Directory)!=0)!=jestFolder)throw new IOException("Rodzaj elementu zmienił się. Odśwież folder klawiszem F5.");string blad=Waliduj(nazwa);if(blad!="")throw new ArgumentException(blad);string rodzic=Path.GetDirectoryName(stara.TrimEnd('\\'));SprawdzFolder(rodzic);string nowa=Path.Combine(rodzic,nazwa);if(stara==nowa)return stara;
+        SprawdzZakresTestu(stara);if(((File.GetAttributes(stara)&FileAttributes.Directory)!=0)!=jestFolder)throw new IOException("Rodzaj elementu zmienił się. Odśwież folder klawiszem F5.");string blad=Waliduj(nazwa);if(blad!="")throw new ArgumentException(blad);string rodzic=Path.GetDirectoryName(stara.TrimEnd('\\'));SprawdzFolder(rodzic);string nowa=Path.Combine(rodzic,nazwa);if(stara==nowa)return stara;
         if(!stara.Equals(nowa,StringComparison.OrdinalIgnoreCase)&&(File.Exists(nowa)||Directory.Exists(nowa)))throw new IOException("Element o tej nazwie już istnieje.");
         using(var baza=new Baza(Program.Indeks,true)){
             baza.Wykonaj("BEGIN IMMEDIATE");bool zmieniono=false;
