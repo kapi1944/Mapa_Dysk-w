@@ -22,6 +22,23 @@ public static class TestySkanera {
         PamiecPolecen(katalog,wyniki);
         UpsertIRezerwa(katalog,wyniki);
         MiejsceIPorzadki(katalog,wyniki);
+        AnulowanieZablokowanegoOdczytu(wyniki);
+    }
+    // Odczyt z potoku bez danych blokuje wątek w Windows tak jak plik trzymany przez inny program.
+    // Anulowanie musi przerwać to wywołanie, a nie czekać, aż system sam je zwolni.
+    static void AnulowanieZablokowanegoOdczytu(List<string> wyniki){
+        using(var serwer=new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out))
+        using(var klient=new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In,serwer.ClientSafePipeHandle)){
+            var anuluj=new CancellationTokenSource();Exception wynik=null;var wystartowal=new ManualResetEventSlim();
+            var watek=new Thread(()=>{try{using(new Skaner.PrzerwanieIo(anuluj.Token)){wystartowal.Set();Skaner.PrzerwanieIo.Pliki(true);klient.Read(new byte[1],0,1);}}catch(Exception blad){wynik=blad;}}){IsBackground=true};
+            watek.Start();Wymagaj(wystartowal.Wait(5000),"Wątek testowy wystartował");Thread.Sleep(300);
+            Wymagaj(watek.IsAlive,"Odczyt z pustego potoku blokuje wątek przed anulowaniem");
+            anuluj.Cancel();
+            Wymagaj(watek.Join(5000),"Anulowanie przerywa zablokowany odczyt w ciągu 5 s");
+            Wymagaj(wynik is IOException||wynik is OperationCanceledException,"Przerwany odczyt kończy się wyjątkiem, nie danymi: "+(wynik==null?"brak":wynik.GetType().Name));
+            using(new Skaner.PrzerwanieIo(CancellationToken.None)){}
+        }
+        wyniki.Add("Anulowanie przerywa odczyt zablokowany w Windows");
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);

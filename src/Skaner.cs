@@ -19,6 +19,30 @@ public static class Skaner {
     [StructLayout(LayoutKind.Sequential)] struct IdPliku {public ulong Wolumin;public ulong Dolna;public ulong Gorna;}
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern SafeFileHandle CreateFile(string nazwa,uint dostep,uint wspoldzielenie,IntPtr zabezpieczenia,uint utworzenie,uint flagi,IntPtr szablon);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetFileInformationByHandleEx(SafeFileHandle uchwyt,int klasa,out IdPliku dane,uint rozmiar);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll",SetLastError=true)] static extern SafeWaitHandle OpenThread(uint dostep,bool dziedzicz,uint id);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool CancelSynchronousIo(SafeWaitHandle watek);
+    // Ścieżka, którą wątek skanu właśnie czyta; okno skanu pokazuje ją, gdy anulowanie czeka na Windows.
+    internal static volatile string BiezacaSciezka;
+    // Anulowanie przerywa też synchroniczną operację wejścia-wyjścia, w której wątek skanu czeka na Windows
+    // (otwarcie lub odczyt pliku zablokowanego przez inny program, antywirus albo sterownik).
+    // Bez tego token jest sprawdzany dopiero po powrocie z wywołania systemowego, które może nie wrócić.
+    // Przerywane są wyłącznie operacje na plikach użytkownika oznaczone przez WPlikach, nigdy zapis baz SQLite.
+    internal sealed class PrzerwanieIo : IDisposable {
+        [ThreadStatic] static PrzerwanieIo biezace;
+        readonly object blokada=new object();SafeWaitHandle watek;Timer ponawianie;CancellationTokenRegistration rejestracja;bool wPlikach;
+        internal static void Pliki(bool wlacz){var b=biezace;if(b!=null)lock(b.blokada)b.wPlikach=wlacz;}
+        public PrzerwanieIo(CancellationToken token){
+            if(!token.CanBeCanceled)return;biezace=this;
+            watek=OpenThread(0x0001,false,GetCurrentThreadId()); // THREAD_TERMINATE wymagane przez CancelSynchronousIo
+            if(watek.IsInvalid){watek.Dispose();watek=null;return;}
+            rejestracja=token.Register(()=>{lock(blokada){if(watek!=null&&ponawianie==null)ponawianie=new Timer(_=>Przerwij(),null,0,500);}});
+        }
+        // Ponawiamy co 500 ms: po przerwaniu jednej operacji wątek może wejść w kolejną, zanim sprawdzi token.
+        void Przerwij(){lock(blokada){if(watek!=null&&wPlikach)CancelSynchronousIo(watek);}}
+        public void Dispose(){if(biezace==this)biezace=null;rejestracja.Dispose();lock(blokada){if(ponawianie!=null)ponawianie.Dispose();ponawianie=null;if(watek!=null)watek.Dispose();watek=null;}}
+    }
+    static T WPlikach<T>(Func<T> operacja){PrzerwanieIo.Pliki(true);try{return operacja();}finally{PrzerwanieIo.Pliki(false);}}
     static readonly HashSet<string> Systemowe=new HashSet<string>(new[]{"windows","program files","program files (x86)","programdata","appdata","recovery","system volume information","$recycle.bin","$windows.~ws","$windows.~bt","$getcurrent","esd","perflogs","msocache","config.msi"},StringComparer.OrdinalIgnoreCase);
     static readonly Dictionary<string,int> Typy=ZbudujTypy();
     static Dictionary<string,int> ZbudujTypy(){var typy=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);string[] listy={"mp4 mov avi mkv mts m2ts mpg mpeg m4v webm 3gp wmv vob ts insv","jpg jpeg png heic heif gif webp bmp tif tiff raw arw cr2 cr3 nef dng raf rw2","pdf doc docx odt txt rtf xls xlsx ods csv ppt pptx odp md pages numbers epub","zip rar 7z tar gz bz2 xz tgz iso img"};for(int i=0;i<4;i++)foreach(string rozszerzenie in listy[i].Split(' '))typy[rozszerzenie]=i;return typy;}
@@ -50,16 +74,17 @@ public static class Skaner {
         if(WZakresie(korzen,Program.Katalog.TrimEnd('\\'))||korzen.Equals(Program.KatalogAudytu.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))throw new IOException("Katalog aplikacji i wyników audytu jest wyłączony, aby nie indeksować własnej bazy.");
         if(((int)File.GetAttributes(korzen)&(0x400|0x1000|0x40000|0x400000))!=0)throw new IOException("Nie skanuję dowiązań ani folderów wymagających pobrania z chmury.");
         double czas=(DateTime.UtcNow-Program.Epoka).TotalSeconds;long licznik=0,hashowane=0,bledyHasha=0;int pominiete=0,niedostepne=0;var foldery=new Dictionary<string,StanFolderu>(StringComparer.OrdinalIgnoreCase);var stos=new Stack<string>();stos.Push(korzen);
+        using(var przerwanie=new PrzerwanieIo(token))
         using(var baza=new Baza(Program.Indeks,true)){
             baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("PRAGMA journal_size_limit="+LimitDziennika);baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,data INTEGER)");
             baza.Wykonaj("BEGIN IMMEDIATE");bool zatwierdzone=false;
             try {
                 baza.Wykonaj("DELETE FROM zdarzenia WHERE rodzaj='blad_odczytu_folderu' AND (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^')",korzen,Program.Prefiks(korzen));
                 var pomiar=new PomiarSkanu();
-                while(stos.Count>0){token.ThrowIfCancellationRequested();string sciezka=stos.Pop();var katalog=new DirectoryInfo(sciezka);string rodzic=sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase)?Path.GetDirectoryName(sciezka.TrimEnd('\\')):katalog.Parent.FullName;if(rodzic!=null&&rodzic.EndsWith(":"))rodzic+="\\";if(sciezka.Length==3)rodzic=null;
+                while(stos.Count>0){token.ThrowIfCancellationRequested();string sciezka=stos.Pop();BiezacaSciezka=sciezka;var katalog=new DirectoryInfo(sciezka);string rodzic=sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase)?Path.GetDirectoryName(sciezka.TrimEnd('\\')):katalog.Parent.FullName;if(rodzic!=null&&rodzic.EndsWith(":"))rodzic+="\\";if(sciezka.Length==3)rodzic=null;
                     var stan=new StanFolderu {Sciezka=sciezka,Rodzic=rodzic,Zmiana=(katalog.LastWriteTimeUtc-Program.Epoka).TotalSeconds,Systemowy=CzySystemowy(sciezka)};foldery[sciezka]=stan;
                     FileSystemInfo[] wpisy;
-                    try{wpisy=katalog.GetFileSystemInfos();}catch(Exception blad){if(sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase))throw new IOException("Niepełny odczyt "+sciezka+". Poprzedni indeks tego zakresu zachowano. "+blad.Message,blad);Zdarzenie(baza,sciezka,"blad_odczytu_folderu",blad.Message);stan.Uwagi="Folder niedostępny przy skanie — zachowano poprzednie dane";niedostepne++;continue;}
+                    try{wpisy=WPlikach(()=>katalog.GetFileSystemInfos());}catch(Exception blad){if(sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase))throw new IOException("Niepełny odczyt "+sciezka+". Poprzedni indeks tego zakresu zachowano. "+blad.Message,blad);Zdarzenie(baza,sciezka,"blad_odczytu_folderu",blad.Message);stan.Uwagi="Folder niedostępny przy skanie — zachowano poprzednie dane";niedostepne++;continue;}
                     foreach(var wpis in wpisy){token.ThrowIfCancellationRequested();int atrybuty=(int)wpis.Attributes;bool jestFolder=(atrybuty&(int)FileAttributes.Directory)!=0;
                         if((atrybuty&(0x400|0x1000|0x40000|0x400000))!=0){Zdarzenie(baza,wpis.FullName,"pominiety_link_lub_chmura","Skan aplikacji: bez przechodzenia przez linki i bez pobierania plików offline.");pominiete++;continue;}
                         if(jestFolder){if(Systemowe.Contains(wpis.Name)||wpis.FullName.Equals(Program.Katalog.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)||wpis.FullName.Equals(Program.KatalogAudytu.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)){
@@ -102,7 +127,8 @@ public static class Skaner {
                 ZwinDziennik(baza,korzen);pomiar.Zakoncz("porzadki");
                 ZapiszPomiar(korzen,licznik,hashowane,pomiar);
                 return korzen+" • gotowe: "+licznik.ToString("N0")+" plików, "+hashowane.ToString("N0")+" nowych hashów, "+pominiete+" pominięć, "+bledyHasha+" błędów hashów, "+niedostepne+" niedostępnych folderów • czasy: "+pomiar.Opis();
-            }finally{if(!zatwierdzone)try{baza.Wykonaj("ROLLBACK");}catch{} }
+            }catch(Exception blad){if(token.IsCancellationRequested&&!(blad is OperationCanceledException))throw new OperationCanceledException("Skan anulowany.",blad,token);throw;}
+            finally{BiezacaSciezka=null;przerwanie.Dispose();if(!zatwierdzone)try{baza.Wykonaj("ROLLBACK");}catch{} }
         }
     }
     // Upsert wymaga SQLite >= 3.24; starszy systemowy winsqlite3.dll dostaje dotychczasowe zapytania.
@@ -180,12 +206,12 @@ public static class Skaner {
             foreach(var wiersz in kandydaci){
                 token.ThrowIfCancellationRequested();
                 ostatni=Convert.ToInt64(wiersz[0]);
-                string sciezka=(string)wiersz[1];
+                string sciezka=(string)wiersz[1];BiezacaSciezka=sciezka;
                 string skrot;
                 string[] tozsamosc=null;
                 bool obliczono;
                 try{
-                    var przed=new FileInfo(sciezka);
+                    var przed=WPlikach(()=>{var f=new FileInfo(sciezka);f.Refresh();return f;});
                     long rozmiar=przed.Length;
                     DateTime data=przed.LastWriteTimeUtc;
                     bool innaData=wiersz[4]!=null ? data.Ticks!=Convert.ToInt64(wiersz[4])
@@ -195,13 +221,13 @@ public static class Skaner {
 
                     skrot=pamiec.Pobierz(sciezka,rozmiar,data.Ticks,pelny);
                     obliczono=skrot==null;
-                    if(obliczono)skrot=pelny?ObliczSkrot(sciezka,token):ObliczProbke(sciezka,rozmiar,token);
-                    var po=new FileInfo(sciezka);
+                    if(obliczono)skrot=WPlikach(()=>pelny?ObliczSkrot(sciezka,token):ObliczProbke(sciezka,rozmiar,token));
+                    var po=WPlikach(()=>{var f=new FileInfo(sciezka);f.Refresh();return f;});
                     if(po.Length!=rozmiar||po.LastWriteTimeUtc!=data)throw new IOException("Plik zmienił się podczas odczytu.");
                     if(obliczono)pamiec.Dodaj(sciezka,rozmiar,data.Ticks,pelny,skrot);
-                    if(pelny)tozsamosc=Tozsamosc(sciezka);
+                    if(pelny)tozsamosc=WPlikach(()=>Tozsamosc(sciezka));
                 }catch(OperationCanceledException){throw;}
-                catch(Exception blad){bledy++;Zdarzenie(baza,sciezka,"blad_hash",blad.Message);continue;}
+                catch(Exception blad){if(token.IsCancellationRequested)throw new OperationCanceledException("Skan anulowany.",blad,token);bledy++;Zdarzenie(baza,sciezka,"blad_hash",blad.Message);continue;}
                 if(pelny){
                     baza.Wykonaj("UPDATE pliki SET sha256=?,urzadzenie=?,tozsamosc=? WHERE id=?",skrot,tozsamosc[0],tozsamosc[1],ostatni);
                     if(obliczono)hashowane++;
@@ -213,8 +239,8 @@ public static class Skaner {
     }
     static void UpewnijTozsamosci(Baza baza,CancellationToken token){
         foreach(var r in baza.Zapytaj("SELECT p.id,p.sciezka,p.rozmiar,p.zmiana FROM pliki p WHERE p.sha256 IS NOT NULL AND (p.urzadzenie='0' OR p.tozsamosc='0') AND EXISTS(SELECT 1 FROM pliki q WHERE q.rozmiar=p.rozmiar AND q.sha256=p.sha256 AND q.id<>p.id)")){
-            token.ThrowIfCancellationRequested();string sciezka=(string)r[1];if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))continue;
-            try{var plik=new FileInfo(sciezka);if(plik.Length!=Convert.ToInt64(r[2])||Math.Abs((plik.LastWriteTimeUtc-Program.Epoka).TotalSeconds-Convert.ToDouble(r[3]))>0.001||((int)plik.Attributes&(0x400|0x1000|0x40000|0x400000))!=0)continue;var dane=Tozsamosc(sciezka);baza.Wykonaj("UPDATE pliki SET urzadzenie=?,tozsamosc=? WHERE id=?",dane[0],dane[1],r[0]);}catch(IOException){}catch(UnauthorizedAccessException){}
+            token.ThrowIfCancellationRequested();string sciezka=(string)r[1];BiezacaSciezka=sciezka;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))continue;
+            try{var plik=WPlikach(()=>{var f=new FileInfo(sciezka);f.Refresh();return f;});if(plik.Length!=Convert.ToInt64(r[2])||Math.Abs((plik.LastWriteTimeUtc-Program.Epoka).TotalSeconds-Convert.ToDouble(r[3]))>0.001||((int)plik.Attributes&(0x400|0x1000|0x40000|0x400000))!=0)continue;var dane=WPlikach(()=>Tozsamosc(sciezka));baza.Wykonaj("UPDATE pliki SET urzadzenie=?,tozsamosc=? WHERE id=?",dane[0],dane[1],r[0]);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
     internal static void OdbudujDuplikaty(Baza baza){
