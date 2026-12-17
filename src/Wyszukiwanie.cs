@@ -196,7 +196,7 @@ public static class Wyszukiwarka {
 public sealed class ZrodloIndeksu : IDisposable {
     Baza baza;readonly HashSet<string> duplikaty=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public ZrodloIndeksu(IEnumerable<string> zakresy,bool wczytajDuplikaty){
-        try{if(String.IsNullOrEmpty(Program.Indeks)||!File.Exists(Program.Indeks))return;baza=new Baza(Program.Indeks,false);
+        try{if(String.IsNullOrEmpty(Program.Indeks)||(!Baza.WPamieci(Program.Indeks)&&!File.Exists(Program.Indeks)))return;baza=new Baza(Program.Indeks,false);
             if(wczytajDuplikaty)foreach(string zakres in zakresy){foreach(var r in baza.Zapytaj("SELECT sciezka FROM lokalizacje_duplikatow WHERE sciezka LIKE ? ESCAPE '^'",Program.Prefiks(zakres)))duplikaty.Add(Convert.ToString(r[0]));}
         }catch(Exception blad){if(blad is OutOfMemoryException)throw;Zamknij();}
     }

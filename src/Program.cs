@@ -54,6 +54,11 @@ public sealed class Wiersz {
 public static class Program {
     // Tryb testowy: okna stoją poza ekranem, żeby nie przechwytywały kliknięć osoby pracującej przy komputerze w trakcie testów.
     public static bool TrybTestowy;
+    // Zwykłe uruchomienie: indeks i pamięć skrótów w RAM, bez miniatur i pomiarów na dysku. Na dysk trafia tylko wyglad.json.
+    // Tryby testowe (--test…, --zrzuty) zostają przy plikach w katalogu aplikacji, na których pracują runnery i launcher.
+    public static bool BezPlikowRoboczych;
+    public static string PlikIndeksu;
+    public static readonly string IndeksWPamieci=Baza.BazaWPamieci("mapadyskow-indeks");
     public static void PozaEkranem(Window okno){
         if(!TrybTestowy||okno==null)return;
         okno.WindowStartupLocation=WindowStartupLocation.Manual;
@@ -90,10 +95,12 @@ public static class Program {
             EventManager.RegisterClassHandler(typeof(ContextMenu),ContextMenu.OpenedEvent,new RoutedEventHandler((s,e)=>((ContextMenu)s).IsHitTestVisible=false));}
         Ustawienia=Json.Deserialize<Konfiguracja>(File.ReadAllText(Path.Combine(Katalog,"konfiguracja.json"),Encoding.UTF8));Ustawienia.rozmiarStrony=Math.Max(25,Math.Min(500,Ustawienia.rozmiarStrony));
         if(String.IsNullOrWhiteSpace(Ustawienia.plikBazy)||Path.IsPathRooted(Ustawienia.plikBazy))throw new InvalidOperationException("Ścieżka bazy musi być względna względem katalogu aplikacji.");
-        Indeks=Path.GetFullPath(Path.Combine(Katalog,Ustawienia.plikBazy));if(!Indeks.StartsWith(Path.GetFullPath(Katalog).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Baza aplikacji musi być osobną kopią w jej katalogu. Oryginalne bazy poza aplikacją są chronione.");
+        PlikIndeksu=Indeks=Path.GetFullPath(Path.Combine(Katalog,Ustawienia.plikBazy));if(!Indeks.StartsWith(Path.GetFullPath(Katalog).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Baza aplikacji musi być osobną kopią w jej katalogu. Oryginalne bazy poza aplikacją są chronione.");
         KatalogAudytu="";string plikPochodzenia=Path.Combine(Katalog,"dane","pochodzenie.json");
         if(File.Exists(plikPochodzenia)){var pochodzenie=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(plikPochodzenia,Encoding.UTF8));KatalogAudytu=Path.GetFullPath(Path.Combine(Katalog,Convert.ToString(pochodzenie["katalog_wynikow_audytu"])));if(Indeks.Equals(Path.GetFullPath(Path.Combine(Katalog,Convert.ToString(pochodzenie["oryginalny_indeks"]))),StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Oryginalny indeks audytu jest chroniony. Użyj osobnej kopii aplikacji.");}
-        if(!File.Exists(Indeks))Baza.UtworzPustyIndeks(Indeks);
+        BezPlikowRoboczych=!TrybTestowy;
+        if(BezPlikowRoboczych){Indeks=IndeksWPamieci;Baza.UtworzPustyIndeks(Indeks);}
+        else if(!File.Exists(Indeks))Baza.UtworzPustyIndeks(Indeks);
         if(argumenty.Length>0&&argumenty[0]=="--test"){SprawdzIndeks();return 0;}
         if(argumenty.Length>0&&argumenty[0]=="--testy"){Testy.Uruchom();return 0;}
         if(argumenty.Length>1&&(argumenty[0]=="--test-skan"||argumenty[0]=="--test-anuluj")){var token=new CancellationTokenSource();bool anuluj=argumenty[0]=="--test-anuluj";try{var wynik=Skaner.Skanuj(argumenty[1],true,token.Token,s=>{if(anuluj)token.Cancel();});File.WriteAllText(Path.Combine(Katalog,"test-skan.json"),Json.Serialize(wynik),Encoding.UTF8);}catch(OperationCanceledException){if(!anuluj)throw;File.WriteAllText(Path.Combine(Katalog,"test-anuluj.json"),"{\"anulowano\":true}",Encoding.UTF8);}return 0;}

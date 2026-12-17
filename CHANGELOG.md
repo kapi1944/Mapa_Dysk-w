@@ -2,6 +2,15 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.1.0** (wydanie `v1.3.1` na GitHubie). Wcześniejsze etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-12-17 — bez plików roboczych
+
+- Zwykłe uruchomienie trzyma indeks wyników skanu i pamięć skrótów w pamięci RAM. Na dysku zostaje tylko `wyglad.json`; nie powstają `dane\indeks.sqlite`, dziennik WAL, `hashe.sqlite`, miniatury ani `pomiary-skanu.csv`.
+- Wyniki znikają po zamknięciu programu. W tej samej sesji ponowny skan nie czyta plików od nowa.
+- Okno „Miejsce” pokazuje zajętość pamięci i ma przycisk „Usuń pliki poprzedniej wersji” (po potwierdzeniu, tylko pliki pomocnicze w katalogu aplikacji).
+- Builder i launcher nie tworzą już pustego `dane\miniatury`. Smoke test sprawdza, że zwykły start nie zostawia plików.
+- Tryby testowe (`--test…`, `--zrzuty`) nadal pracują na pliku indeksu.
+- Test `BezPlikowRoboczych` w `TestySkanera.cs`.
+
 ## 2026-12-12 — wersja 1.3.1: płytki kafelków w nowej palecie
 
 - Płytki kafelków nie są już niebieskie: filmy w bursztynie, zdjęcia w turkusie, neutralne w ciepłej szarości; kolory kategorii Film i Zdjęcie oraz tryb „Według zawartości” według palety.

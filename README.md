@@ -7,6 +7,7 @@ Lokalna aplikacja Windows/WPF do przeglądania folderów i analizy miejsca na dy
 ## Explorer i Analysis
 
 - **Explorer:** system plików określa aktualną bezpośrednią zawartość folderu, również pliki spoza indeksu. Filtry i stronicowanie sterują prezentacją. F5 odczytuje tylko bieżący folder, bez rekursywnego skanu i hashowania.
+- **Bez plików roboczych:** zwykłe uruchomienie trzyma wyniki skanu (indeks SQLite) i policzone skróty plików w pamięci RAM. Na dysku zapisuje tylko ustawienia wyglądu (`wyglad.json`); miniatury powstają w pamięci. Po zamknięciu programu wyniki znikają, a ponowny skan liczy wszystko od nowa. Okno „Miejsce” pokazuje zajętość pamięci i usuwa po potwierdzeniu pliki zostawione przez starsze wersje.
 - **Analysis:** SQLite przechowuje wyniki jawnego skanowania: rozmiary rekursywne, oznaczenia analityczne, hashe i duplikaty. Historyczny indeks może być nieaktualny; nie rozstrzyga o istnieniu plików w zwykłym folderze.
 - **Wyszukiwanie zaawansowane** (przycisk „Wyszukaj…”, Ctrl+Shift+F): przegląda bieżący stan wybranych dysków/folderów, filtruje po nazwie, ścieżce, rozszerzeniu, rodzaju, rozmiarze, datach, atrybutach i duplikatach (warunki I/LUB), sortuje kliknięciem nagłówka i eksportuje CSV. Tylko odczyt.
 - **Panel informacji:** niezależny od Ikon/Szczegółów. Metadane zaznaczonego elementu są pobierane asynchronicznie, z anulowaniem i cache. Panel nie uruchamia pełnych skanów ani hashowania.
@@ -43,7 +44,7 @@ Komendy wykonuj z katalogu nowego repo. Ręczny, samowystarczalny build:
 .\build\manual\MapaDyskow.exe
 ```
 
-Builder sam tworzy katalog docelowy, EXE, konfigurację runtime, `konfiguracja.json`, `kompilacja.json` i puste `dane\miniatury`. Nie kopiuje indeksu ani cache. Pierwszy start tworzy pusty indeks. Domyślna baza to `dane\indeks.sqlite` względem katalogu aplikacji; konfiguracja nie może wskazywać bazy poza tym katalogiem.
+Builder sam tworzy katalog docelowy, EXE, konfigurację runtime, `konfiguracja.json` i `kompilacja.json`. Nie tworzy katalogu `dane` ani nie kopiuje indeksu czy cache. Zwykły start tworzy pusty indeks w pamięci; plik indeksu powstaje tylko w trybach testowych (`--test…`, `--zrzuty`). Domyślna baza to `dane\indeks.sqlite` względem katalogu aplikacji; konfiguracja nie może wskazywać bazy poza tym katalogiem.
 
 Codzienne uruchamianie z automatycznym lokalnym Release:
 

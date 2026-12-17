@@ -76,7 +76,7 @@ public static class Skaner {
         double czas=(DateTime.UtcNow-Program.Epoka).TotalSeconds;long licznik=0,hashowane=0,bledyHasha=0;int pominiete=0,niedostepne=0;var foldery=new Dictionary<string,StanFolderu>(StringComparer.OrdinalIgnoreCase);var stos=new Stack<string>();stos.Push(korzen);
         using(var przerwanie=new PrzerwanieIo(token))
         using(var baza=new Baza(Program.Indeks,true)){
-            baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("PRAGMA journal_size_limit="+LimitDziennika);baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,data INTEGER)");
+            bool naDysku=!Baza.WPamieci(Program.Indeks);if(naDysku){baza.Wykonaj("PRAGMA journal_mode=WAL");baza.Wykonaj("PRAGMA journal_size_limit="+LimitDziennika);}baza.Wykonaj("CREATE TEMP TABLE nowe_pliki(sciezka TEXT PRIMARY KEY,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,data INTEGER)");
             baza.Wykonaj("BEGIN IMMEDIATE");bool zatwierdzone=false;
             try {
                 baza.Wykonaj("DELETE FROM zdarzenia WHERE rodzaj='blad_odczytu_folderu' AND (sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^')",korzen,Program.Prefiks(korzen));
@@ -124,8 +124,9 @@ public static class Skaner {
                 token.ThrowIfCancellationRequested();baza.Wykonaj("COMMIT");zatwierdzone=true;pomiar.Zakoncz("zatwierdzenie");
                 try{var dysk=new DriveInfo(Path.GetPathRoot(korzen));baza.Wykonaj("INSERT OR REPLACE INTO dyski VALUES(?,?,?,?)",dysk.Name,dysk.TotalSize,dysk.TotalSize-dysk.AvailableFreeSpace,dysk.AvailableFreeSpace);}catch(IOException){}
                 try{baza.Wykonaj("DELETE FROM zdarzenia WHERE rodzaj='czas_skanu' AND sciezka=? COLLATE NOCASE",korzen);Zdarzenie(baza,korzen,"czas_skanu",pomiar.Opis());}catch(InvalidOperationException){}
-                ZwinDziennik(baza,korzen);pomiar.Zakoncz("porzadki");
-                ZapiszPomiar(korzen,licznik,hashowane,pomiar);
+                // Indeks w pamięci nie ma dziennika na dysku ani pliku pomiarów; czasy faz zostają w komunikacie i zdarzeniu.
+                if(naDysku)ZwinDziennik(baza,korzen);pomiar.Zakoncz("porzadki");
+                if(naDysku)ZapiszPomiar(korzen,licznik,hashowane,pomiar);
                 return korzen+" • gotowe: "+licznik.ToString("N0")+" plików, "+hashowane.ToString("N0")+" nowych hashów, "+pominiete+" pominięć, "+bledyHasha+" błędów hashów, "+niedostepne+" niedostępnych folderów • czasy: "+pomiar.Opis();
             }catch(Exception blad){if(token.IsCancellationRequested&&!(blad is OperationCanceledException))throw new OperationCanceledException("Skan anulowany.",blad,token);throw;}
             finally{BiezacaSciezka=null;przerwanie.Dispose();if(!zatwierdzone)try{baza.Wykonaj("ROLLBACK");}catch{} }

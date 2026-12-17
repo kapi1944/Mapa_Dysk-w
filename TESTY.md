@@ -66,6 +66,10 @@ kolumny oraz wirtualizację 100000 modeli. Runner sprawdza też obecność
 
 Próba na 210 sztucznych plikach zaczyna się bez `dane\hashe.sqlite`. Anuluje skan w połowie obliczania SHA-256, po sprawdzeniu zapisu partii z osobnego połączenia. Weryfikuje rollback indeksu, zapis ostatniej niepełnej partii oraz liczniki próbek i SHA-256 przy kolejnym skanie. Zmiana treści przy tym samym rozmiarze i przesunięciu czasu modyfikacji o 0,5 ms wymusza odczyt zmienionego pliku. Osobna próba z uszkodzonym `hashe.sqlite` sprawdza przeliczenie hashy, integralność indeksu i poprawną grupę duplikatów. Dotychczasowy test rollbacku pozostaje w zestawie.
 
+### Bez plików roboczych
+
+`BezPlikowRoboczych` przełącza aplikację w tryb zwykłego uruchomienia na pustej instalacji: skan do indeksu w pamięci (pełny wynik, grupa duplikatów, `quick_check`), ponowny skan bez liczenia skrótów, miniatura PNG w pamięci, odczyt podczas otwartej transakcji zapisu i drugi zapis czekający na zatwierdzenie. Na końcu katalog instalacji musi być pusty. Osobna próba usuwa pliki starszej wersji i zostawia `wyglad.json` oraz cudzy plik w `dane`. Smoke test sprawdza dodatkowo, że po starcie i zamknięciu okna nie ma katalogu `dane` ani innych plików niż program, konfiguracja i `wyglad.json`.
+
 ## Podglądy w trybie duplikatów
 
 `TestyPodgladow.cs` (etap `--testy`): ograniczenia skali, Ctrl+kółko, progi dekodowania, zapis skali w `wyglad.json` (także stary plik bez pola), zdarzenie zmiany skali. Miniatura sztucznego PNG: zamrożenie, cache RAM, unieważnienie po zmianie pliku, anulowanie, brak pliku i 320 uszkodzonych plików (limit cache). Przebieg audio: sztuczny WAV 2 s (sekunda ciszy, sekunda tonu 440 Hz) dekodowany przez Media Foundation musi dać ciszę w pierwszej i wysoką amplitudę w drugiej połowie; uszkodzony MP3 zwraca brak podglądu bez wyjątku. Kadr filmu zależy od kodeków i obsługi miniatur Windows, więc nie jest wymagany w teście.

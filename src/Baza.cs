@@ -6,8 +6,17 @@ using System.Text;
 
 namespace MapaDyskow {
 public sealed class Baza : IDisposable {
+    // Baza w pamięci RAM, wspólna dla wszystkich połączeń procesu (cache=shared). Nic nie trafia na dysk;
+    // baza istnieje, dopóki trzyma ją połączenie z Utrzymaj, i znika po zamknięciu programu.
+    public static string BazaWPamieci(string nazwa){return "file:"+nazwa+"?mode=memory&cache=shared";}
+    public static bool WPamieci(string nazwa){return nazwa!=null&&nazwa.StartsWith("file:",StringComparison.Ordinal)&&nazwa.Contains("mode=memory");}
+    static readonly Dictionary<string,Baza> utrzymywane=new Dictionary<string,Baza>(StringComparer.Ordinal);
+    public static void Utrzymaj(string nazwa){lock(utrzymywane){if(!utrzymywane.ContainsKey(nazwa))utrzymywane[nazwa]=new Baza(nazwa,true);}}
+    public static void Zwolnij(string nazwa){lock(utrzymywane){Baza baza;if(utrzymywane.TryGetValue(nazwa,out baza)){baza.Dispose();utrzymywane.Remove(nazwa);}}}
+    // Zajętość bazy w pamięci (strony × rozmiar strony); 0, gdy jej nie ma.
+    public static long RozmiarWPamieci(string nazwa){lock(utrzymywane){Baza baza;if(!utrzymywane.TryGetValue(nazwa,out baza))return 0;return Convert.ToInt64(baza.Wartosc("PRAGMA page_count"))*Convert.ToInt64(baza.Wartosc("PRAGMA page_size"));}}
     public static void UtworzPustyIndeks(string sciezka){
-        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(sciezka));
+        if(WPamieci(sciezka))Utrzymaj(sciezka);else System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(sciezka));
         using(var baza=new Baza(sciezka,true)){
             baza.Wykonaj("BEGIN IMMEDIATE");
             try{
@@ -60,11 +69,21 @@ public sealed class Baza : IDisposable {
     static string Tekst(IntPtr adres,int rozmiar) { if(adres==IntPtr.Zero)return ""; byte[] bajty=new byte[rozmiar]; Marshal.Copy(adres,bajty,0,rozmiar);return Encoding.UTF8.GetString(bajty); }
     string Blad() { IntPtr adres=sqlite3_errmsg(uchwyt);int rozmiar=0;while(Marshal.ReadByte(adres,rozmiar)!=0)rozmiar++;return Tekst(adres,rozmiar); }
     public Baza(string sciezka,bool zapis) {
-        int wynik=sqlite3_open_v2(Utf8(sciezka),out uchwyt,zapis?6:1,IntPtr.Zero);
+        bool pamiec=WPamieci(sciezka);
+        // Baza w pamięci zawsze otwierana do zapisu z obsługą URI (0x40); tylko do odczytu pilnuje query_only.
+        int wynik=sqlite3_open_v2(Utf8(sciezka),out uchwyt,pamiec?6|0x40:zapis?6:1,IntPtr.Zero);
         if(wynik!=0){ string opis=uchwyt==IntPtr.Zero?"Nie można otworzyć indeksu.":Blad();Dispose();throw new InvalidOperationException(opis); }
         sqlite3_busy_timeout(uchwyt,10000);
         Wykonaj("PRAGMA temp_store=MEMORY");
         if(!zapis)Wykonaj("PRAGMA query_only=ON");
+        // Wspólna baza w pamięci blokuje całe tabele na czas zapisu; odczyt okna nie czeka na koniec skanu.
+        if(pamiec&&!zapis)Wykonaj("PRAGMA read_uncommitted=1");
+    }
+    // Blokada wspólnej bazy w pamięci (SQLITE_LOCKED) nie podlega busy_timeout: czekamy do 10 s jak przy pliku.
+    static bool Zaczekaj(ref int poczatek){
+        if(poczatek==0)poczatek=Environment.TickCount|1;
+        if(unchecked(Environment.TickCount-poczatek)>10000)return false;
+        System.Threading.Thread.Sleep(5);return true;
     }
     // Przygotowane polecenia są zapamiętywane w połączeniu i używane ponownie (reset + clear_bindings),
     // zamiast kompilować ten sam SQL przy każdym wierszu skanu. Po każdym użyciu polecenie jest resetowane,
@@ -75,10 +94,11 @@ public sealed class Baza : IDisposable {
     public List<object[]> Zapytaj(string sql,params object[] argumenty) {
         IntPtr instrukcja;bool zapamietana=polecenia.TryGetValue(sql,out instrukcja);
         try {
-            int wynik;
+            int wynik,czekanie=0;
             if(zapamietana)sqlite3_clear_bindings(instrukcja);
             else{
-                byte[] tekst=Utf8(sql);wynik=sqlite3_prepare_v2(uchwyt,tekst,tekst.Length,out instrukcja,IntPtr.Zero);
+                byte[] tekst=Utf8(sql);
+                while((wynik=sqlite3_prepare_v2(uchwyt,tekst,tekst.Length,out instrukcja,IntPtr.Zero))==6&&Zaczekaj(ref czekanie)){}
                 if(wynik!=0)throw new InvalidOperationException(Blad());
                 if(instrukcja!=IntPtr.Zero&&polecenia.Count<LimitPolecen){polecenia[sql]=instrukcja;zapamietana=true;}
             }
@@ -91,7 +111,8 @@ public sealed class Baza : IDisposable {
                 if(kod!=0)throw new InvalidOperationException(Blad());
             }
             List<object[]> wiersze=new List<object[]>();
-            while((wynik=sqlite3_step(instrukcja))==100) {
+            while((wynik=sqlite3_step(instrukcja))==100||(wynik==6&&wiersze.Count==0&&Zaczekaj(ref czekanie)&&sqlite3_reset(instrukcja)>=0)) {
+                if(wynik==6)continue;
                 object[] wiersz=new object[sqlite3_column_count(instrukcja)];
                 for(int i=0;i<wiersz.Length;i++) {
                     int typ=sqlite3_column_type(instrukcja,i);

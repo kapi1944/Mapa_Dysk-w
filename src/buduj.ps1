@@ -7,7 +7,6 @@ $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $kompilator = Join-Path $framework 'csc.exe'
 if (-not (Test-Path -LiteralPath $kompilator)) { throw 'Wymagany jest Windows x64 z .NET Framework 4.8 lub 4.8.1.' }
 New-Item -ItemType Directory -Path $katalogAplikacji -Force | Out-Null
-foreach($katalog in @('dane','dane\miniatury')){New-Item -ItemType Directory -Path (Join-Path $katalogAplikacji $katalog) -Force | Out-Null}
 $argumenty = @('/nologo','/target:winexe','/platform:x64','/optimize+','/utf8output','/codepage:65001',('/out:' + (Join-Path $katalogAplikacji 'MapaDyskow.exe')),('/resource:' + (Join-Path $katalogZrodel 'Interfejs.xaml') + ',Interfejs.xaml'))
 foreach ($biblioteka in @('System.dll','System.Core.dll','System.Web.Extensions.dll','System.Numerics.dll','System.Windows.Forms.dll','System.Drawing.dll')) { $argumenty += '/reference:' + (Join-Path $framework $biblioteka) }
 foreach ($biblioteka in @('PresentationFramework.dll','PresentationCore.dll','System.Xaml.dll','WindowsBase.dll')) { $sciezka = Join-Path $framework ('WPF\' + $biblioteka); if (-not (Test-Path -LiteralPath $sciezka)) { $sciezka = Join-Path $framework $biblioteka }; $argumenty += '/reference:' + $sciezka }

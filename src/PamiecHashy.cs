@@ -13,7 +13,14 @@ sealed class PamiecHashy : IDisposable {
     readonly List<Wpis> partia=new List<Wpis>(RozmiarPartii);
     Baza baza;
 
+    static readonly string HasheWPamieci=Baza.BazaWPamieci("mapadyskow-hashe");
     public PamiecHashy(){
+        // Bez plików roboczych skróty żyją w RAM do zamknięcia programu: ponowny skan w tej samej sesji nie czyta plików od nowa.
+        if(Program.BezPlikowRoboczych){
+            try{Baza.Utrzymaj(HasheWPamieci);baza=new Baza(HasheWPamieci,true);baza.Wykonaj("CREATE TABLE IF NOT EXISTS hashe(sciezka TEXT NOT NULL,rozmiar INTEGER NOT NULL,zmiana INTEGER NOT NULL,probka TEXT,sha256 TEXT,PRIMARY KEY(sciezka,rozmiar,zmiana)) WITHOUT ROWID");}
+            catch(InvalidOperationException){Zamknij();}
+            return;
+        }
         string katalog=Path.GetFullPath(Program.Katalog).TrimEnd('\\')+"\\";
         string dane=Path.Combine(katalog,"dane");
         string sciezka=Path.GetFullPath(Path.Combine(dane,"hashe.sqlite"));
@@ -75,5 +82,7 @@ sealed class PamiecHashy : IDisposable {
     }
 
     public void Dispose(){ZapiszPartie();Zamknij();}
+    internal static long RozmiarWPamieci(){return Baza.RozmiarWPamieci(HasheWPamieci);}
+    internal static void ZwolnijPamiec(){Baza.Zwolnij(HasheWPamieci);}
 }
 }

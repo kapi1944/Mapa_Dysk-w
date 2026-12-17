@@ -21,6 +21,8 @@ Pracuj wyłącznie w `C:\GitHub\Projects\Mapa_Dysków`. Stary workspace Codexa m
 
 ## Zasady nowych funkcji
 
+Zwykłe uruchomienie nie zapisuje plików roboczych: indeks, skróty i miniatury są w pamięci, na dysk trafia tylko `wyglad.json`. Nowa funkcja nie może tego zmieniać bez decyzji użytkownika; trwały zapis zostaje wyłącznie w trybach testowych.
+
 System plików pozostaje źródłem aktualnej zawartości folderu. SQLite jest warstwą analityczną. F5, zmiana widoku i zaznaczenie nie uruchamiają pełnego rescanu. Rekursję i kosztowne hashowanie uruchamiaj tylko w wyraźnie wybranym zakresie analizy, z anulowaniem i komunikatem postępu.
 
 Droższe metadane pobieraj dla zaznaczenia, poza wątkiem UI. Ignoruj spóźnione wyniki, ogranicz równoległość i uwzględniaj ścieżkę, rozmiar oraz LastWriteTime w cache. Nie generuj wszystkich miniaturek z góry. Nie dodawaj integracji, API ani AI bez polecenia użytkownika.
