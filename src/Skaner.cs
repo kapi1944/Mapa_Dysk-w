@@ -43,6 +43,49 @@ public static class Skaner {
         public void Dispose(){if(biezace==this)biezace=null;rejestracja.Dispose();lock(blokada){if(ponawianie!=null)ponawianie.Dispose();ponawianie=null;if(watek!=null)watek.Dispose();watek=null;}}
     }
     static T WPlikach<T>(Func<T> operacja){PrzerwanieIo.Pliki(true);try{return operacja();}finally{PrzerwanieIo.Pliki(false);}}
+    // Lekki skan: odczyt folderu przez FindFirstFileEx (bez krótkich nazw 8.3, większe porcje z dysku),
+    // wątek skanu z obniżonym priorytetem i niski priorytet wejścia/wyjścia przy czytaniu treści plików.
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct DaneWyszukiwania {
+        public uint Atrybuty;public uint UtworzenieNiski,UtworzenieWysoki,DostepNiski,DostepWysoki,ZapisNiski,ZapisWysoki;public uint RozmiarWysoki,RozmiarNiski,Zarezerwowane0,Zarezerwowane1;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string Nazwa;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=14)] public string NazwaKrotka;}
+    sealed class UchwytWyszukiwania:SafeHandleZeroOrMinusOneIsInvalid {
+        public UchwytWyszukiwania():base(true){}
+        [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr uchwyt);
+        protected override bool ReleaseHandle(){return FindClose(handle);}
+    }
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern UchwytWyszukiwania FindFirstFileExW(string wzorzec,int poziom,out DaneWyszukiwania dane,int filtr,IntPtr zarezerwowane,int flagi);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool FindNextFileW(UchwytWyszukiwania uchwyt,out DaneWyszukiwania dane);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetFileInformationByHandle(SafeFileHandle uchwyt,int klasa,ref int priorytet,uint rozmiar);
+    internal struct WpisFolderu {public string Nazwa,Sciezka;public int Atrybuty;public long Rozmiar;public DateTime ZapisUtc;
+        public bool JestFolderem{get{return (Atrybuty&(int)FileAttributes.Directory)!=0;}}}
+    // Bezpośrednie elementy folderu w jednym przebiegu systemowego wyszukiwania; te same dane, które DirectoryInfo bierze z FindFirstFile.
+    internal static List<WpisFolderu> WpisyFolderu(string sciezka){
+        string katalog=sciezka.EndsWith("\\")?sciezka:sciezka+"\\";
+        string wzorzec=(katalog.Length>=248&&!katalog.StartsWith(@"\\?\")?@"\\?\"+katalog:katalog)+"*";
+        var wynik=new List<WpisFolderu>();DaneWyszukiwania dane;
+        using(var uchwyt=FindFirstFileExW(wzorzec,1,out dane,0,IntPtr.Zero,2)){ // FindExInfoBasic, FIND_FIRST_EX_LARGE_FETCH
+            if(uchwyt.IsInvalid){int kod=Marshal.GetLastWin32Error();if(kod==2||kod==18)return wynik;throw BladWyszukiwania(kod,sciezka);}
+            do{
+                if(dane.Nazwa=="."||dane.Nazwa=="..")continue;
+                wynik.Add(new WpisFolderu {Nazwa=dane.Nazwa,Sciezka=katalog+dane.Nazwa,Atrybuty=(int)dane.Atrybuty,Rozmiar=((long)dane.RozmiarWysoki<<32)|dane.RozmiarNiski,
+                    ZapisUtc=DateTime.FromFileTimeUtc(((long)dane.ZapisWysoki<<32)|dane.ZapisNiski)});
+            }while(FindNextFileW(uchwyt,out dane));
+            int koniec=Marshal.GetLastWin32Error();if(koniec!=18)throw BladWyszukiwania(koniec,sciezka);
+        }
+        return wynik;
+    }
+    static Exception BladWyszukiwania(int kod,string sciezka){
+        string opis=new System.ComponentModel.Win32Exception(kod).Message;
+        if(kod==5)return new UnauthorizedAccessException("Odmowa dostępu do ścieżki „"+sciezka+"”. "+opis);
+        if(kod==3)return new DirectoryNotFoundException("Nie znaleziono ścieżki „"+sciezka+"”. "+opis);
+        return new IOException(opis+" ("+sciezka+")");
+    }
+    internal static long LiczbaNiskichOdczytow;
+    // Odczyt treści pliku z niskim priorytetem: inne programy dostają dysk pierwsze, a bez konkurencji skan czyta pełną prędkością.
+    static void NiskiPriorytetOdczytu(FileStream plik){
+        int niski=1; // IoPriorityHintLow
+        try{if(SetFileInformationByHandle(plik.SafeFileHandle,12,ref niski,4))Interlocked.Increment(ref LiczbaNiskichOdczytow);}catch(EntryPointNotFoundException){}
+    }
     static readonly HashSet<string> Systemowe=new HashSet<string>(new[]{"windows","program files","program files (x86)","programdata","appdata","recovery","system volume information","$recycle.bin","$windows.~ws","$windows.~bt","$getcurrent","esd","perflogs","msocache","config.msi"},StringComparer.OrdinalIgnoreCase);
     static readonly Dictionary<string,int> Typy=ZbudujTypy();
     static Dictionary<string,int> ZbudujTypy(){var typy=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);string[] listy={"mp4 mov avi mkv mts m2ts mpg mpeg m4v webm 3gp wmv vob ts insv","jpg jpeg png heic heif gif webp bmp tif tiff raw arw cr2 cr3 nef dng raf rw2","pdf doc docx odt txt rtf xls xlsx ods csv ppt pptx odp md pages numbers epub","zip rar 7z tar gz bz2 xz tgz iso img"};for(int i=0;i<4;i++)foreach(string rozszerzenie in listy[i].Split(' '))typy[rozszerzenie]=i;return typy;}
@@ -51,7 +94,7 @@ public static class Skaner {
     static bool CzySystemowy(string sciezka){return sciezka.Split('\\').Any(nazwa=>Systemowe.Contains(nazwa));}
     static string[] Tozsamosc(string sciezka){using(var uchwyt=CreateFile(sciezka,0,7,IntPtr.Zero,3,0x80,IntPtr.Zero)){IdPliku dane;if(uchwyt.IsInvalid||!GetFileInformationByHandleEx(uchwyt,18,out dane,24))return new[]{"0","0"};BigInteger ident=((BigInteger)dane.Gorna<<64)+dane.Dolna;return new[]{dane.Wolumin.ToString(CultureInfo.InvariantCulture),ident.ToString(CultureInfo.InvariantCulture)};}}
     // SHA256Cng: systemowa implementacja Windows (CNG), przyspieszana sprzętowo; wynik identyczny z SHA256Managed.
-    internal static string ObliczSkrot(string sciezka,CancellationToken token){LiczbaHashowan++;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");using(var skrot=new SHA256Cng())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1024*1024,FileOptions.SequentialScan)){byte[] bufor=new byte[1024*1024];int odczyt;while((odczyt=plik.Read(bufor,0,bufor.Length))>0){token.ThrowIfCancellationRequested();skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);}skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}}
+    internal static string ObliczSkrot(string sciezka,CancellationToken token){LiczbaHashowan++;if(!Regex.IsMatch(sciezka,@"^[a-zA-Z]:\\"))throw new IOException("Wymagana jest lokalna ścieżka pliku.");using(var skrot=new SHA256Cng())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1024*1024,FileOptions.SequentialScan)){NiskiPriorytetOdczytu(plik);byte[] bufor=new byte[1024*1024];int odczyt;while((odczyt=plik.Read(bufor,0,bufor.Length))>0){token.ThrowIfCancellationRequested();skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);}skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}}
     internal static long LiczbaProbek;
     const int RozmiarProbki=1024*1024;
     // Szybki odcisk pliku: małe pliki (do 3 MB) w całości, większe przez trzy bloki po 1 MB (początek, środek, koniec).
@@ -62,13 +105,21 @@ public static class Skaner {
         bool wCalosci=rozmiar<=3L*RozmiarProbki;long[] pozycje=wCalosci?new[]{0L}:new[]{0L,(rozmiar-RozmiarProbki)/2,rozmiar-RozmiarProbki};
         using(var skrot=new SHA256Cng())using(var plik=new FileStream(sciezka,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,RozmiarProbki,FileOptions.None)){
             if(plik.Length!=rozmiar)throw new IOException("Rozmiar pliku zmienił się podczas odczytu próbki.");
+            NiskiPriorytetOdczytu(plik);
             byte[] bufor=new byte[RozmiarProbki];
             foreach(long pozycja in pozycje){token.ThrowIfCancellationRequested();plik.Seek(pozycja,SeekOrigin.Begin);long doOdczytu=wCalosci?rozmiar:RozmiarProbki;
                 while(doOdczytu>0){int odczyt=plik.Read(bufor,0,(int)Math.Min(bufor.Length,doOdczytu));if(odczyt<=0)throw new IOException("Nieoczekiwany koniec pliku podczas odczytu próbki.");skrot.TransformBlock(bufor,0,odczyt,null,0);Interlocked.Add(ref BajtyHashowania,odczyt);doOdczytu-=odczyt;}}
             skrot.TransformFinalBlock(new byte[0],0,0);return BitConverter.ToString(skrot.Hash).Replace("-","").ToLowerInvariant();}
     }
     static void Zdarzenie(Baza baza,string sciezka,string rodzaj,string opis){baza.Wykonaj("INSERT INTO zdarzenia VALUES(?,?,?)",sciezka,rodzaj,opis);}
+    // Skan działa na wątku o obniżonym priorytecie: okno aplikacji i inne programy pozostają płynne,
+    // a gdy procesor jest wolny, skan dostaje go w całości. Poprzedni priorytet wątku wraca po skanie.
     public static string Skanuj(string podanyKorzen,bool hashe,CancellationToken token,Action<string> postep){
+        var watek=Thread.CurrentThread;var poprzedni=watek.Priority;
+        try{if(poprzedni>ThreadPriority.BelowNormal)watek.Priority=ThreadPriority.BelowNormal;return SkanujZakres(podanyKorzen,hashe,token,postep);}
+        finally{watek.Priority=poprzedni;}
+    }
+    static string SkanujZakres(string podanyKorzen,bool hashe,CancellationToken token,Action<string> postep){
         Interlocked.Increment(ref LiczbaSkanow);
         string korzen=Path.GetFullPath(podanyKorzen);if(!Regex.IsMatch(korzen,@"^[a-zA-Z]:\\"))throw new IOException("Obsługiwane są lokalne ścieżki dysków Windows.");if(korzen.Length>3)korzen=korzen.TrimEnd('\\');if(!Directory.Exists(korzen))throw new IOException("Folder nie istnieje lub dysk jest niedostępny.");
         if(WZakresie(korzen,Program.Katalog.TrimEnd('\\'))||korzen.Equals(Program.KatalogAudytu.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))throw new IOException("Katalog aplikacji i wyników audytu jest wyłączony, aby nie indeksować własnej bazy.");
@@ -83,15 +134,15 @@ public static class Skaner {
                 var pomiar=new PomiarSkanu();
                 while(stos.Count>0){token.ThrowIfCancellationRequested();string sciezka=stos.Pop();BiezacaSciezka=sciezka;var katalog=new DirectoryInfo(sciezka);string rodzic=sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase)?Path.GetDirectoryName(sciezka.TrimEnd('\\')):katalog.Parent.FullName;if(rodzic!=null&&rodzic.EndsWith(":"))rodzic+="\\";if(sciezka.Length==3)rodzic=null;
                     var stan=new StanFolderu {Sciezka=sciezka,Rodzic=rodzic,Zmiana=(katalog.LastWriteTimeUtc-Program.Epoka).TotalSeconds,Systemowy=CzySystemowy(sciezka)};foldery[sciezka]=stan;
-                    FileSystemInfo[] wpisy;
-                    try{wpisy=WPlikach(()=>katalog.GetFileSystemInfos());}catch(Exception blad){if(sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase))throw new IOException("Niepełny odczyt "+sciezka+". Poprzedni indeks tego zakresu zachowano. "+blad.Message,blad);Zdarzenie(baza,sciezka,"blad_odczytu_folderu",blad.Message);stan.Uwagi="Folder niedostępny przy skanie — zachowano poprzednie dane";niedostepne++;continue;}
-                    foreach(var wpis in wpisy){token.ThrowIfCancellationRequested();int atrybuty=(int)wpis.Attributes;bool jestFolder=(atrybuty&(int)FileAttributes.Directory)!=0;
-                        if((atrybuty&(0x400|0x1000|0x40000|0x400000))!=0){Zdarzenie(baza,wpis.FullName,"pominiety_link_lub_chmura","Skan aplikacji: bez przechodzenia przez linki i bez pobierania plików offline.");pominiete++;continue;}
-                        if(jestFolder){if(Systemowe.Contains(wpis.Name)||wpis.FullName.Equals(Program.Katalog.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)||wpis.FullName.Equals(Program.KatalogAudytu.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)){
-                                Zdarzenie(baza,wpis.FullName,"niskopriorytetowy_pominiety","Skan aplikacji: zakres niskopriorytetowy.");pominiete++;continue;}
-                            stos.Push(wpis.FullName);continue;}
-                        var plik=wpis as FileInfo;if(plik==null)continue;long rozmiar=plik.Length;DateTime data=plik.LastWriteTimeUtc;double zmiana=(data-Program.Epoka).TotalSeconds;string rozszerzenie=plik.Extension.TrimStart('.');int typ=Typy.ContainsKey(rozszerzenie)?Typy[rozszerzenie]:4;string nazwaTypu=new[]{"filmy","zdjecia","dokumenty","archiwa","inne"}[typ];
-                        baza.Wykonaj("INSERT INTO nowe_pliki VALUES(?,?,?,?,?,?,?)",plik.FullName,sciezka,rozmiar,zmiana,nazwaTypu,atrybuty,data.Ticks);stan.Rozmiar+=rozmiar;stan.Pliki++;stan.Typy[typ]+=rozmiar;stan.Zmiana=Math.Max(stan.Zmiana,zmiana);licznik++;
+                    List<WpisFolderu> wpisy;
+                    try{wpisy=WPlikach(()=>WpisyFolderu(sciezka));}catch(Exception blad){if(sciezka.Equals(korzen,StringComparison.OrdinalIgnoreCase))throw new IOException("Niepełny odczyt "+sciezka+". Poprzedni indeks tego zakresu zachowano. "+blad.Message,blad);Zdarzenie(baza,sciezka,"blad_odczytu_folderu",blad.Message);stan.Uwagi="Folder niedostępny przy skanie — zachowano poprzednie dane";niedostepne++;continue;}
+                    foreach(var wpis in wpisy){token.ThrowIfCancellationRequested();int atrybuty=wpis.Atrybuty;bool jestFolder=wpis.JestFolderem;
+                        if((atrybuty&(0x400|0x1000|0x40000|0x400000))!=0){Zdarzenie(baza,wpis.Sciezka,"pominiety_link_lub_chmura","Skan aplikacji: bez przechodzenia przez linki i bez pobierania plików offline.");pominiete++;continue;}
+                        if(jestFolder){if(Systemowe.Contains(wpis.Nazwa)||wpis.Sciezka.Equals(Program.Katalog.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)||wpis.Sciezka.Equals(Program.KatalogAudytu.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)){
+                                Zdarzenie(baza,wpis.Sciezka,"niskopriorytetowy_pominiety","Skan aplikacji: zakres niskopriorytetowy.");pominiete++;continue;}
+                            stos.Push(wpis.Sciezka);continue;}
+                        long rozmiar=wpis.Rozmiar;DateTime data=wpis.ZapisUtc;double zmiana=(data-Program.Epoka).TotalSeconds;string rozszerzenie=Path.GetExtension(wpis.Nazwa).TrimStart('.');int typ=Typy.ContainsKey(rozszerzenie)?Typy[rozszerzenie]:4;string nazwaTypu=new[]{"filmy","zdjecia","dokumenty","archiwa","inne"}[typ];
+                        baza.Wykonaj("INSERT INTO nowe_pliki VALUES(?,?,?,?,?,?,?)",wpis.Sciezka,sciezka,rozmiar,zmiana,nazwaTypu,atrybuty,data.Ticks);stan.Rozmiar+=rozmiar;stan.Pliki++;stan.Typy[typ]+=rozmiar;stan.Zmiana=Math.Max(stan.Zmiana,zmiana);licznik++;
                         if(licznik%1000==0)postep(korzen+" • odczytano "+licznik.ToString("N0")+" plików");
                     }
                 }

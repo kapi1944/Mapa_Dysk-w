@@ -16,6 +16,10 @@ Skan zapisuje wyniki analizy w jednej transakcji indeksu. `PamiecHashy.cs` używ
 
 Cache zatwierdza partie po 100 obliczonych wartości oraz końcową niepełną partię przy zamknięciu skanu, także po anulowaniu. Po nagłym zakończeniu procesu można odzyskać zatwierdzone partie. Wycofanie skanu nadal przywraca poprzedni indeks. Brak cache oznacza pustą bazę, a błąd otwarcia, odczytu lub zapisu powoduje kontynuację skanu z obliczaniem hashy na bieżąco. Cache pomija dowiązania w `dane` i kolizje ścieżek z indeksem.
 
+### Obciążenie komputera
+
+`Skaner.Skanuj` obniża priorytet bieżącego wątku do BelowNormal na czas skanu i przywraca go w `finally`. Pliki czytane przy próbkach i SHA-256 dostają podpowiedź niskiego priorytetu I/O (`SetFileInformationByHandle`, `IoPriorityHintLow`); jej brak nie przerywa skanu. Foldery są odczytywane przez `Skaner.WpisyFolderu` (`FindFirstFileEx`, `FindExInfoBasic`, `FIND_FIRST_EX_LARGE_FETCH`). Okno przekazuje postęp przez `Program.OgranicznikPostepu` (najwyżej co 100 ms); sam skaner nadal zgłasza każdy krok, z czego korzystają testy anulowania.
+
 ### Pomiar i dziennik skanu
 
 Skaner mierzy czas każdej fazy i liczbę bajtów odczytanych przy hashowaniu. Wynik trafia do komunikatu końcowego, zdarzenia `czas_skanu` (jedno na zakres) i linii w `dane\pomiary-skanu.csv`. Po `COMMIT` skan wykonuje `wal_checkpoint(TRUNCATE)`; przy zajętym indeksie zapisuje zdarzenie `dziennik_odlozony` i kończy się normalnie. `Baza` przechowuje do 64 przygotowanych poleceń na połączenie i resetuje je po każdym użyciu, więc nie zostawia otwartych transakcji odczytu.
