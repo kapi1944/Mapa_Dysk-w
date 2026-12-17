@@ -23,7 +23,7 @@ public static class TestyLaunchera {
         try{
             foreach(string plik in Directory.GetFiles(Path.Combine(repo,"src")))File.Copy(plik,Path.Combine(proba,"src",Path.GetFileName(plik)));
             var pierwszy=wydanie.Przygotuj(true,s=>wydanie.ZapiszLog(s)).GetAwaiter().GetResult();Wymagaj(pierwszy.Blad==null&&pierwszy.Zbudowano&&wydanie.PoprawneWydanie(),"Pierwszy Release");
-            string baza=Directory.GetFiles(Path.Combine(proba,"build","pending"),"indeks.sqlite",SearchOption.AllDirectories).Single();File.Copy(baza,Path.Combine(wydanie.KatalogRelease,"dane","indeks.sqlite"));
+            string baza=Directory.GetFiles(Path.Combine(proba,"build","pending"),"indeks.sqlite",SearchOption.AllDirectories).Single();Directory.CreateDirectory(Path.Combine(wydanie.KatalogRelease,"dane","miniatury"));File.Copy(baza,Path.Combine(wydanie.KatalogRelease,"dane","indeks.sqlite"));
             File.WriteAllText(Path.Combine(wydanie.KatalogRelease,"dane","miniatury","znacznik.txt"),"Sztuczny cache testowy");File.WriteAllText(Path.Combine(wydanie.KatalogRelease,"wyglad.json"),"{}");
             string konfiguracja=Path.Combine(wydanie.KatalogRelease,"konfiguracja.json");File.AppendAllText(konfiguracja,Environment.NewLine);var danePrzed=new[]{"dane\\indeks.sqlite","dane\\miniatury\\znacznik.txt","wyglad.json","konfiguracja.json"}.ToDictionary(p=>p,p=>WydanieLokalne.SkrotPliku(Path.Combine(wydanie.KatalogRelease,p)));
             var przed=PlikiRelease(wydanie.KatalogRelease);int liczbaKompilacji=Directory.GetDirectories(Path.Combine(proba,"build","pending")).Length;

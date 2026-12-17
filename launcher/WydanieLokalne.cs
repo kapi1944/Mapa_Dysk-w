@@ -73,7 +73,7 @@ public sealed class WydanieLokalne {
         foreach(string plik in transakcja.Poprzednie)File.Copy(Path.Combine(KatalogRelease,plik),Path.Combine(kopia,plik));
         string dziennik=Path.Combine(KatalogRelease,"transakcja.json");ZapiszAtomowo(dziennik,serializator.Serialize(transakcja));
         try{foreach(string plik in pliki){string cel=Path.Combine(KatalogRelease,plik),nowy=Path.Combine(wynik,plik);if(File.Exists(cel))File.Replace(nowy,cel,null);else File.Move(nowy,cel);}
-            Directory.CreateDirectory(Path.Combine(KatalogRelease,"dane","miniatury"));if(!PoprawneWydanie())throw new IOException("Weryfikacja opublikowanego Release nie powiodła się.");File.Delete(dziennik);
+            if(!PoprawneWydanie())throw new IOException("Weryfikacja opublikowanego Release nie powiodła się.");File.Delete(dziennik);
         }catch{OdzyskajTransakcje();throw;}
     }
     void OdzyskajTransakcje(){string dziennik=Path.Combine(KatalogRelease,"transakcja.json");if(!File.Exists(dziennik))return;

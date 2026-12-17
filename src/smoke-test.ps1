@@ -37,15 +37,19 @@ function Uruchom-Kontrole([string[]]$Argumenty){
 }
 try{
 & (Join-Path $PSScriptRoot 'buduj.ps1') -KatalogDocelowy $katalogAplikacji
-foreach($nazwa in @('MapaDyskow.exe','MapaDyskow.exe.config','konfiguracja.json','kompilacja.json','dane','dane\miniatury')){
+foreach($nazwa in @('MapaDyskow.exe','MapaDyskow.exe.config','konfiguracja.json','kompilacja.json')){
     if(-not (Test-Path -LiteralPath (Join-Path $katalogAplikacji $nazwa))){throw ('Brakuje: '+$nazwa)}
 }
-if(@(Get-ChildItem -LiteralPath (Join-Path $katalogAplikacji 'dane') -Recurse -File).Count -ne 0){throw 'Build skopiował dane do pustej instalacji.'}
+if(Test-Path -LiteralPath (Join-Path $katalogAplikacji 'dane')){throw 'Build utworzył katalog dane w pustej instalacji.'}
 $konfiguracja=Get-Content -LiteralPath (Join-Path $katalogAplikacji 'konfiguracja.json') -Raw | ConvertFrom-Json
 if([IO.Path]::IsPathRooted($konfiguracja.plikBazy)){throw 'Ścieżka bazy nie jest względna.'}
 [xml]$konfiguracjaRuntime=Get-Content -LiteralPath (Join-Path $katalogAplikacji 'MapaDyskow.exe.config') -Raw
 if($konfiguracjaRuntime.configuration.startup.supportedRuntime.sku -ne '.NETFramework,Version=v4.8'){throw 'Niepoprawny runtime.'}
 Sprawdz-Uruchomienie
+# Zwykłe uruchomienie trzyma indeks w pamięci: po zamknięciu okna nie ma katalogu dane ani plików roboczych.
+if(Test-Path -LiteralPath (Join-Path $katalogAplikacji 'dane')){throw 'Zwykłe uruchomienie zapisało pliki robocze w katalogu dane.'}
+$zbedne=@(Get-ChildItem -LiteralPath $katalogAplikacji -File | Where-Object {$_.Name -notin @('MapaDyskow.exe','MapaDyskow.exe.config','konfiguracja.json','kompilacja.json','wyglad.json')})
+if($zbedne.Count -ne 0){throw ('Zwykłe uruchomienie zostawiło pliki: '+(($zbedne|ForEach-Object Name) -join ', '))}
 Uruchom-Kontrole @('--test')
 $indeks=Get-Content -LiteralPath (Join-Path $katalogAplikacji 'test-indeks.json') -Raw | ConvertFrom-Json
 if($indeks.pliki -ne 0 -or $indeks.foldery -ne 0 -or $indeks.integralnosc -ne 'ok'){throw 'Nowy indeks nie jest pusty lub poprawny.'}
@@ -68,7 +72,7 @@ $wynik | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $katalogProby 'wyn
     $bladProby=$_
     Set-ZnacznikNieudanejProby $katalogProby ($bladProby | Out-String)
     Add-HistoriaTestow 'smoke' $false $zegarProby.Elapsed.TotalSeconds $bladProby.Exception.Message
-    Limit-NieudaneProbyTestowe 'smoke' 3
+    Limit-NieudaneProbyTestowe 'smoke' $(if($ZachowajArtefakty){3}else{0})
     if(Test-Path -LiteralPath $katalogProby){Write-Warning ('Nieudana próba zostaje do analizy: '+$katalogProby)}
     throw
 }

@@ -4,6 +4,8 @@
 
 Jedna aplikacja WPF x64 na .NET Framework, kompilowana systemowym kompilatorem C#. XAML jest zasobem EXE; .NET/WPF, `winsqlite3.dll` i handlery Windows są zależnościami systemowymi. Nie ma backendu, NuGet ani wymaganego środowiska Python.
 
+**Bez plików roboczych.** Zwykłe uruchomienie (`Program.BezPlikowRoboczych`) otwiera indeks jako wspólną bazę SQLite w pamięci (`Baza.BazaWPamieci`, `file:…?mode=memory&cache=shared`), utrzymywaną przez jedno połączenie do końca procesu (`Baza.Utrzymaj`). Połączenia do odczytu mają `read_uncommitted`, więc okno nie czeka na koniec transakcji skanu; blokada zapisu (`SQLITE_LOCKED`) jest ponawiana do 10 s jak `busy_timeout` przy pliku. Pamięć skrótów działa tak samo w osobnej bazie w RAM, miniatury zostają w pamięci podręcznej 256 pozycji, a skaner nie zapisuje dziennika WAL ani `pomiary-skanu.csv`. Tryby testowe (`--test…`, `--zrzuty`) używają pliku z konfiguracji, na którym pracują runnery i launcher; `Program.PlikIndeksu` wskazuje go zawsze, także po to, by okno „Miejsce” mogło usunąć indeks starszej wersji.
+
 `Program.Katalog` wskazuje katalog EXE. `konfiguracja.json`, indeks i ustawienia są lokalne dla instalacji. Przy braku indeksu tworzony jest pusty schemat. Konfiguracja wskazuje bazę względnie, domyślnie `dane\indeks.sqlite`; wyjście poza katalog aplikacji jest odrzucane.
 
 Przepływ zwykłego folderu: **Nawigacja → EksploratorFolderow → system plików**, z dołączeniem dostępnych danych Baza. Przepływ analizy: **jawny zakres skanu → Skaner → Baza → widoki analityczne**. Dane analityczne nie zastępują bieżącego odczytu folderu. F5 nie wywołuje skanera.
@@ -13,6 +15,10 @@ Przepływ zwykłego folderu: **Nawigacja → EksploratorFolderow → system plik
 Skan zapisuje wyniki analizy w jednej transakcji indeksu. `PamiecHashy.cs` używa osobnego połączenia SQLite do `dane\hashe.sqlite` w katalogu aplikacji. Skaner szuka w tej bazie próbki lub SHA-256 przed odczytem treści pliku. Klucz to pełna ścieżka, rozmiar i dokładny czas modyfikacji UTC (w tickach). Skaner sprawdza metadane przed użyciem wyniku i po nim.
 
 Cache zatwierdza partie po 100 obliczonych wartości oraz końcową niepełną partię przy zamknięciu skanu, także po anulowaniu. Po nagłym zakończeniu procesu można odzyskać zatwierdzone partie. Wycofanie skanu nadal przywraca poprzedni indeks. Brak cache oznacza pustą bazę, a błąd otwarcia, odczytu lub zapisu powoduje kontynuację skanu z obliczaniem hashy na bieżąco. Cache pomija dowiązania w `dane` i kolizje ścieżek z indeksem.
+
+### Obciążenie komputera
+
+`Skaner.Skanuj` obniża priorytet bieżącego wątku do BelowNormal na czas skanu i przywraca go w `finally`. Pliki czytane przy próbkach i SHA-256 dostają podpowiedź niskiego priorytetu I/O (`SetFileInformationByHandle`, `IoPriorityHintLow`); jej brak nie przerywa skanu. Foldery są odczytywane przez `Skaner.WpisyFolderu` (`FindFirstFileEx`, `FindExInfoBasic`, `FIND_FIRST_EX_LARGE_FETCH`). Okno przekazuje postęp przez `Program.OgranicznikPostepu` (najwyżej co 100 ms); sam skaner nadal zgłasza każdy krok, z czego korzystają testy anulowania.
 
 ### Pomiar i dziennik skanu
 

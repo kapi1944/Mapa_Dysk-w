@@ -2,10 +2,27 @@
 
 Historia obejmuje etap pracy z samodzielnego repo. Wersja aplikacji: **1.3.1.0** (wydanie `v1.3.1` na GitHubie). Wcześniejsze etapy nie otrzymały osobnych numerów Assembly.
 
+## 2026-12-17 — bez plików roboczych
+
+- Zwykłe uruchomienie trzyma indeks wyników skanu i pamięć skrótów w pamięci RAM. Na dysku zostaje tylko `wyglad.json`; nie powstają `dane\indeks.sqlite`, dziennik WAL, `hashe.sqlite`, miniatury ani `pomiary-skanu.csv`.
+- Wyniki znikają po zamknięciu programu. W tej samej sesji ponowny skan nie czyta plików od nowa.
+- Okno „Miejsce” pokazuje zajętość pamięci i ma przycisk „Usuń pliki poprzedniej wersji” (po potwierdzeniu, tylko pliki pomocnicze w katalogu aplikacji).
+- Builder i launcher nie tworzą już pustego `dane\miniatury`. Smoke test sprawdza, że zwykły start nie zostawia plików.
+- Tryby testowe (`--test…`, `--zrzuty`) nadal pracują na pliku indeksu.
+- Test `BezPlikowRoboczych` w `TestySkanera.cs`.
+
 ## 2026-12-12 — wersja 1.3.1: płytki kafelków w nowej palecie
 
 - Płytki kafelków nie są już niebieskie: filmy w bursztynie, zdjęcia w turkusie, neutralne w ciepłej szarości; kolory kategorii Film i Zdjęcie oraz tryb „Według zawartości” według palety.
 - Zapisane w `wyglad.json` dawne wartości domyślne (płytka `#8999AC`, obramowanie `#D1DFED`, Film `#4D95BB`, Zdjęcie `#69A99D`) są przy wczytaniu zamieniane na nowe; kolory ustawione ręcznie zostają.
+
+## 2026-12-12 — lekki skan
+
+- Wątek skanu pracuje z obniżonym priorytetem (BelowNormal): okno aplikacji i inne programy pozostają płynne, a gdy procesor jest wolny, skan dostaje go w całości. Po skanie wątek wraca do poprzedniego priorytetu.
+- Próbki i SHA-256 czytają pliki z niskim priorytetem wejścia/wyjścia (`IoPriorityHintLow`): inne programy dostają dysk pierwsze, bez konkurencji odczyt ma pełną prędkość.
+- Odczyt folderu w skanie przez `FindFirstFileEx` (bez krótkich nazw 8.3, większe porcje danych z dysku) zamiast obiektów `DirectoryInfo`. Na rozgrzanej pamięci podręcznej czas jest taki sam (ok. 70 ms na 60 000 plików); zysk może wystąpić przy zimnym dysku, czego test nie mierzy.
+- Postęp skanu trafia do okna najwyżej co 100 ms, zamiast przy każdym pliku.
+- Test `LekkiSkan` w `TestySkanera.cs`.
 
 ## 2026-12-11 — wersja 1.3.0: wydanie na GitHubie
 

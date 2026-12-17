@@ -23,6 +23,59 @@ public static class TestySkanera {
         UpsertIRezerwa(katalog,wyniki);
         MiejsceIPorzadki(katalog,wyniki);
         AnulowanieZablokowanegoOdczytu(wyniki);
+        BezPlikowRoboczych(katalog,wyniki);
+        LekkiSkan(katalog,wyniki);
+    }
+    // Wariant „bez plików roboczych”: indeks i pamięć skrótów w RAM, miniatury bez zapisu, katalog aplikacji pozostaje pusty.
+    static void BezPlikowRoboczych(string katalog,List<string> wyniki){
+        string poprzedniKatalog=Program.Katalog,poprzedniIndeks=Program.Indeks,poprzedniPlik=Program.PlikIndeksu;bool poprzedniTryb=Program.BezPlikowRoboczych;
+        string instalacja=Path.Combine(katalog,"bez-plikow"),zrodla=Path.Combine(katalog,"bez-plikow-zrodla"),indeks=Baza.BazaWPamieci("test-bez-plikow-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(instalacja);Directory.CreateDirectory(Path.Combine(zrodla,"podfolder"));
+        byte[] tresc=new byte[4096];new Random(5).NextBytes(tresc);
+        File.WriteAllBytes(Path.Combine(zrodla,"a.bin"),tresc);File.WriteAllBytes(Path.Combine(zrodla,"podfolder","b.bin"),tresc);
+        string zdjecie=Path.Combine(zrodla,"zdjecie.png");
+        var obraz=System.Windows.Media.Imaging.BitmapSource.Create(40,30,96,96,System.Windows.Media.PixelFormats.Bgra32,null,Enumerable.Repeat((byte)90,40*30*4).ToArray(),40*4);
+        var koder=new System.Windows.Media.Imaging.PngBitmapEncoder();koder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(obraz));using(var cel=new FileStream(zdjecie,FileMode.CreateNew))koder.Save(cel);
+        try{
+            PamiecHashy.ZwolnijPamiec();
+            Program.Katalog=instalacja+Path.DirectorySeparatorChar;Program.BezPlikowRoboczych=true;Program.Indeks=indeks;Program.PlikIndeksu=Path.Combine(instalacja,"dane","indeks.sqlite");
+            Baza.UtworzPustyIndeks(indeks);
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+            using(var baza=new Baza(indeks,false)){
+                Wymagaj(Liczba(baza,"SELECT count(*) FROM pliki")==3&&Liczba(baza,"SELECT lokalizacje FROM grupy_duplikatow")==2,"Skan w pamięci daje pełny indeks i grupę duplikatów");
+                Wymagaj((string)baza.Wartosc("PRAGMA quick_check")=="ok","Indeks w pamięci jest spójny");
+            }
+            long hashePrzed=Skaner.LiczbaHashowan,probkiPrzed=Skaner.LiczbaProbek;
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+            Wymagaj(Skaner.LiczbaHashowan==hashePrzed&&Skaner.LiczbaProbek==probkiPrzed,"Ponowny skan w tej samej sesji nie czyta plików od nowa");
+            var wierszZdjecia=new Wiersz {Rodzaj="plik",Sciezka=zdjecie,Rozmiar=new FileInfo(zdjecie).Length,Zmiana=(File.GetLastWriteTimeUtc(zdjecie)-Program.Epoka).TotalSeconds};
+            // Poza kontekstem okna WPF: czekanie wprost na zadanie z tym kontekstem zakleszczyłoby wątek testu.
+            var meta=System.Threading.Tasks.Task.Run(()=>Kafelki.Metadane(wierszZdjecia,CancellationToken.None)).GetAwaiter().GetResult();
+            Wymagaj(meta.Miniatura!=null&&meta.Szerokosc==40,"Miniatura powstaje w pamięci");
+            // Zapis trzyma blokadę wspólnej bazy: odczyt nie czeka, drugi zapis czeka na zatwierdzenie zamiast zgłaszać błąd.
+            using(var zapis=new Baza(indeks,true)){
+                zapis.Wykonaj("BEGIN IMMEDIATE");zapis.Wykonaj("INSERT INTO zdarzenia VALUES('x','test','w toku')");
+                using(var odczyt=new Baza(indeks,false))Wymagaj(Liczba(odczyt,"SELECT count(*) FROM pliki")==3,"Odczyt okna działa podczas zapisu skanu");
+                Exception bladDrugiego=null;long czekal=0;
+                var drugi=new Thread(()=>{var zegar=System.Diagnostics.Stopwatch.StartNew();try{using(var inny=new Baza(indeks,true))inny.Wykonaj("INSERT INTO zdarzenia VALUES('y','test','drugi')");}catch(Exception e){bladDrugiego=e;}czekal=zegar.ElapsedMilliseconds;});
+                drugi.Start();Thread.Sleep(300);zapis.Wykonaj("COMMIT");drugi.Join();
+                Wymagaj(bladDrugiego==null&&czekal>=200,"Drugi zapis czeka na zwolnienie blokady: "+(bladDrugiego==null?czekal+" ms":bladDrugiego.Message));
+            }
+            Wymagaj(!Directory.EnumerateFileSystemEntries(instalacja).Any(),"Skan, skróty i miniatury nie zapisują niczego w katalogu aplikacji");
+            var pozycje=MiejsceAplikacji.Policz(Program.Katalog,indeks,Program.PlikIndeksu).ToDictionary(p=>p.Klucz);
+            Wymagaj(pozycje["pamiec"].Bajty>0&&pozycje["indeks"].Bajty==0,"Okno Miejsce pokazuje wyniki w RAM i brak indeksu na dysku");
+        }finally{
+            Program.Katalog=poprzedniKatalog;Program.Indeks=poprzedniIndeks;Program.PlikIndeksu=poprzedniPlik;Program.BezPlikowRoboczych=poprzedniTryb;
+            Baza.Zwolnij(indeks);PamiecHashy.ZwolnijPamiec();
+        }
+        // Pozostałości starszej wersji: usuwane są tylko jej pliki pomocnicze; cudzy plik w dane i ustawienia zostają.
+        string stara=Path.Combine(katalog,"stara-wersja"),dane=Path.Combine(stara,"dane");Directory.CreateDirectory(Path.Combine(dane,"miniatury"));
+        foreach(string nazwa in new[]{"indeks.sqlite","indeks.sqlite-wal","hashe.sqlite","pomiary-skanu.csv"})File.WriteAllBytes(Path.Combine(dane,nazwa),new byte[100]);
+        File.WriteAllBytes(Path.Combine(dane,"miniatury",new string('A',64)+".png"),new byte[100]);File.WriteAllText(Path.Combine(dane,"moje.txt"),"nie ruszać");File.WriteAllText(Path.Combine(stara,"wyglad.json"),"{}");
+        var usuniete=MiejsceAplikacji.UsunPozostalosci(stara,Path.Combine(dane,"indeks.sqlite"));
+        Wymagaj(usuniete.Pliki==5&&usuniete.Bajty==500,"Usunięto 5 plików pomocniczych starszej wersji: "+usuniete.Pliki);
+        Wymagaj(File.Exists(Path.Combine(dane,"moje.txt"))&&File.Exists(Path.Combine(stara,"wyglad.json"))&&!Directory.Exists(Path.Combine(dane,"miniatury")),"Cudzy plik i ustawienia zostają, pusty katalog miniatur znika");
+        wyniki.Add("Bez plików roboczych: indeks i skróty w RAM, miniatura w pamięci, odczyt i zapis przy blokadzie, pusty katalog aplikacji, usuwanie pozostałości: OK");
     }
     // Odczyt z potoku bez danych blokuje wątek w Windows tak jak plik trzymany przez inny program.
     // Anulowanie musi przerwać to wywołanie, a nie czekać, aż system sam je zwolni.
@@ -39,6 +92,40 @@ public static class TestySkanera {
             using(new Skaner.PrzerwanieIo(CancellationToken.None)){}
         }
         wyniki.Add("Anulowanie przerywa odczyt zablokowany w Windows");
+    }
+    // Odczyt folderu przez FindFirstFileEx daje to samo co DirectoryInfo; skan obniża priorytet wątku i odczytu, a postęp w oknie jest dławiony.
+    static void LekkiSkan(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"lekki-skan",(zrodla,sciezkaPamieci)=>{
+            Directory.CreateDirectory(Path.Combine(zrodla,"podfolder zażółć"));Directory.CreateDirectory(Path.Combine(zrodla,"pusty"));
+            byte[] tresc=new byte[4096];new Random(11).NextBytes(tresc);
+            File.WriteAllBytes(Path.Combine(zrodla,"kopia-1.bin"),tresc);File.WriteAllBytes(Path.Combine(zrodla,"podfolder zażółć","kopia-2.bin"),tresc);
+            File.WriteAllBytes(Path.Combine(zrodla,"bez rozszerzenia"),new byte[5]);
+            string ukryty=Path.Combine(zrodla,"ukryty.txt");File.WriteAllBytes(ukryty,new byte[17]);File.SetAttributes(ukryty,FileAttributes.Hidden);
+            var oczekiwane=new DirectoryInfo(zrodla).GetFileSystemInfos().ToDictionary(w=>w.FullName,StringComparer.OrdinalIgnoreCase);
+            var wpisy=Skaner.WpisyFolderu(zrodla);
+            Wymagaj(wpisy.Count==oczekiwane.Count&&wpisy.All(w=>oczekiwane.ContainsKey(w.Sciezka)),"FindFirstFileEx zwraca te same elementy co DirectoryInfo");
+            foreach(var w in wpisy){var o=oczekiwane[w.Sciezka];
+                Wymagaj(w.Nazwa==o.Name&&w.Atrybuty==(int)o.Attributes&&w.ZapisUtc==o.LastWriteTimeUtc&&w.JestFolderem==(o is DirectoryInfo),"Nazwa, atrybuty, data i rodzaj zgodne: "+w.Nazwa);
+                if(o is FileInfo)Wymagaj(w.Rozmiar==((FileInfo)o).Length,"Rozmiar zgodny: "+w.Nazwa);}
+            Wymagaj(Skaner.WpisyFolderu(Path.Combine(zrodla,"pusty")).Count==0,"Pusty folder nie ma elementów");
+            bool brak=false;try{Skaner.WpisyFolderu(Path.Combine(zrodla,"nie-ma-takiego"));}catch(IOException){brak=true;}
+            Wymagaj(brak,"Nieistniejący folder zgłasza błąd odczytu");
+            ThreadPriority wTrakcie=ThreadPriority.Highest,przed=ThreadPriority.Normal,po=ThreadPriority.Highest;long niskie=Skaner.LiczbaNiskichOdczytow;Exception blad=null;
+            var watek=new Thread(()=>{try{Thread.CurrentThread.Priority=ThreadPriority.Normal;przed=Thread.CurrentThread.Priority;
+                Skaner.Skanuj(zrodla,true,CancellationToken.None,komunikat=>{wTrakcie=Thread.CurrentThread.Priority;});po=Thread.CurrentThread.Priority;}catch(Exception e){blad=e;}});
+            watek.Start();watek.Join();if(blad!=null)throw blad;
+            Wymagaj(wTrakcie==ThreadPriority.BelowNormal,"Skan pracuje z obniżonym priorytetem wątku");
+            Wymagaj(po==przed,"Po skanie wątek wraca do poprzedniego priorytetu");
+            Wymagaj(Skaner.LiczbaNiskichOdczytow-niskie>=4,"Próbki i SHA-256 czytają pliki z niskim priorytetem wejścia/wyjścia");
+            using(var indeks=new Baza(Program.Indeks,false)){
+                Wymagaj(Liczba(indeks,"SELECT count(*) FROM pliki")==4&&Liczba(indeks,"SELECT lokalizacje FROM grupy_duplikatow")==2,"Lekki skan daje pełny indeks i grupę duplikatów");
+                Wymagaj(Liczba(indeks,"SELECT rozmiar FROM pliki WHERE sciezka=?",ukryty)==17&&Liczba(indeks,"SELECT count(*) FROM pliki WHERE sciezka=? AND typ='inne'",Path.Combine(zrodla,"bez rozszerzenia"))==1,"Ukryty plik i plik bez rozszerzenia trafiają do indeksu");
+            }
+            int pokazane=0;var ogranicznik=Program.OgranicznikPostepu(t=>pokazane++,10000);
+            for(int i=0;i<5000;i++)ogranicznik("plik "+i);
+            Wymagaj(pokazane==1,"Postęp skanu w oknie jest dławiony (pierwszy komunikat od razu, kolejne najwyżej co odstęp)");
+        });
+        wyniki.Add("Lekki skan: odczyt folderu FindFirstFileEx zgodny z DirectoryInfo, niski priorytet wątku i odczytu, dławiony postęp: OK");
     }
     static void Probki(string katalog,List<string> wyniki){
         string zakres=Path.Combine(katalog,"zakres-probek");Directory.CreateDirectory(zakres);

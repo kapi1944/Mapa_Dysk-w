@@ -5,8 +5,9 @@ Testuje kompilację na izolowanej kopii aplikacji pod build\testy.
 Katalog kompilacji do odczytu. Domyślnie build\testy\Release względem repo.
 .PARAMETER ZachowajArtefakty
 Zachowuje katalog próby także po zaliczonych testach (zrzuty, baza, raport).
-Bez tego zaliczona próba jest usuwana od razu, a nieudana zostaje do analizy
-(3 najnowsze nieudane; starsze usuwa kolejne uruchomienie).
+Bez tego każda próba, zaliczona i nieudana, jest usuwana od razu. Przyczyna
+niepowodzenia zostaje w historii testów i w komunikacie; katalog nieudanej próby
+zachowasz tym samym parametrem.
 #>
 param([string]$KatalogDocelowy=(Join-Path (Split-Path -Parent $PSScriptRoot) 'build\testy\Release'),[switch]$ZachowajArtefakty)
 $ErrorActionPreference='Stop'
@@ -65,8 +66,8 @@ $wynik=[ordered]@{sukces=$true;utc=[DateTime]::UtcNow.ToString('o');liczba_grup=
     $bladProby=$_
     Set-ZnacznikNieudanejProby $katalogWynikow ($bladProby | Out-String)
     Add-HistoriaTestow 'testy' $false $zegarProby.Elapsed.TotalSeconds ($nazwaKonfiguracji+': '+$bladProby.Exception.Message)
-    Limit-NieudaneProbyTestowe 'testy' 3
-    Write-Warning ('Nieudana próba zostaje do analizy: '+$katalogWynikow)
+    if($ZachowajArtefakty){Limit-NieudaneProbyTestowe 'testy' 3;Write-Warning ('Nieudana próba zostaje do analizy: '+$katalogWynikow)}
+    else{Limit-NieudaneProbyTestowe 'testy' 0;Write-Warning 'Nieudana próba została usunięta; przyczyna jest w komunikacie i historii testów (próbę zachowasz parametrem -ZachowajArtefakty).'}
     throw
 }
 Add-HistoriaTestow 'testy' $true $zegarProby.Elapsed.TotalSeconds ($nazwaKonfiguracji+': '+$wynik.liczba_grup+' grup testów')

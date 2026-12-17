@@ -6,7 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace MapaDyskow {
 // Ile miejsca zajmują pliki pomocnicze aplikacji i ich bezpieczne czyszczenie.
-// Dotyczy wyłącznie plików w katalogu aplikacji; nigdy indeksu (dane\indeks.sqlite) ani plików użytkownika.
+// Dotyczy wyłącznie plików w katalogu aplikacji, nigdy plików użytkownika. Używany indeks pliku nie jest czyszczony;
+// usuwany bywa tylko plik indeksu starszej wersji, gdy program trzyma indeks w pamięci (UsunPozostalosci).
 public sealed class PozycjaMiejsca {
     public string Klucz,Nazwa,Opis;
     public long Bajty;
@@ -16,10 +17,14 @@ public static class MiejsceAplikacji {
     static readonly Regex NazwaMiniatury=new Regex(@"^[0-9A-F]{64}\.png(\.json)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static readonly string[] PrzyrostkiBazy={"","-journal","-wal","-shm"};
 
-    public static List<PozycjaMiejsca> Policz(string katalogAplikacji,string indeks){
+    public static List<PozycjaMiejsca> Policz(string katalogAplikacji,string indeks){return Policz(katalogAplikacji,indeks,indeks);}
+    // Gdy indeks jest w pamięci (Baza.WPamieci), plikIndeksu to ścieżka z konfiguracji: plik ze starszej wersji, którego program już nie używa.
+    public static List<PozycjaMiejsca> Policz(string katalogAplikacji,string indeks,string plikIndeksu){
         string katalog=Katalog(katalogAplikacji),dane=Path.Combine(katalog,"dane");
         var wynik=new List<PozycjaMiejsca>();
-        wynik.Add(Pliki("indeks","Indeks","Wyniki skanów: rozmiary, typy i duplikaty. Nie jest tu czyszczony.",new[]{indeks}));
+        bool pamiec=Baza.WPamieci(indeks);
+        if(pamiec){wynik.Add(new PozycjaMiejsca {Klucz="pamiec",Nazwa="Wyniki skanu w pamięci RAM",Opis="Rozmiary, duplikaty i skróty plików. Nie zajmują dysku i znikną po zamknięciu programu.",Bajty=Baza.RozmiarWPamieci(indeks)+PamiecHashy.RozmiarWPamieci()});indeks=plikIndeksu;}
+        wynik.Add(Pliki("indeks",pamiec?"Indeks z poprzedniej wersji":"Indeks",pamiec?"Plik dane\\indeks.sqlite, którego program już nie używa.":"Wyniki skanów: rozmiary, typy i duplikaty. Nie jest tu czyszczony.",new[]{indeks}));
         wynik.Add(Pliki("dziennik","Dziennik indeksu","Robocze pliki bazy (-wal, -shm). Można je zwinąć bez utraty danych.",new[]{indeks+"-wal",indeks+"-shm"}));
         wynik.Add(Pliki("hashe","Pamięć hashy","Policzone skróty plików; przyspieszają kolejne skany.",PrzyrostkiBazy.Select(p=>Path.Combine(dane,"hashe.sqlite")+p)));
         var miniatury=new PozycjaMiejsca {Klucz="miniatury",Nazwa="Miniatury",Opis="Podglądy zdjęć; odtworzą się przy przeglądaniu."};
@@ -34,6 +39,25 @@ public static class MiejsceAplikacji {
         var razem=new PozycjaMiejsca {Klucz="razem",Nazwa="Cały katalog aplikacji",Opis="Program, ustawienia i wszystkie pozycje powyżej."};
         Sumuj(katalog,razem);wynik.Add(razem);
         return wynik;
+    }
+
+    // Tryb bez plików roboczych: usuwa pliki pomocnicze zostawione przez starszą wersję (indeks z dziennikiem, pamięć hashy,
+    // miniatury, pomiary) oraz puste katalogi dane\miniatury i dane. Tylko w katalogu aplikacji, bez dowiązań; wyglad.json zostaje.
+    public static PozycjaMiejsca UsunPozostalosci(string katalogAplikacji,string plikIndeksu){
+        string katalog=Katalog(katalogAplikacji),dane=Path.Combine(katalog,"dane");
+        var usuniete=new PozycjaMiejsca {Klucz="pozostalosci",Nazwa="Pozostałości poprzedniej wersji"};
+        if(!Directory.Exists(dane)||Dowiazanie(dane))return usuniete;
+        var pliki=PrzyrostkiBazy.Select(p=>plikIndeksu+p).Concat(new[]{Path.Combine(dane,"pomiary-skanu.csv")});
+        foreach(string surowy in pliki){
+            string plik=Path.GetFullPath(surowy);
+            if(!W(plik,katalog)||!File.Exists(plik)||Dowiazanie(plik))continue;
+            long bajty=Dlugosc(plik);
+            try{File.Delete(plik);usuniete.Pliki++;usuniete.Bajty+=bajty;}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        foreach(var czesc in new[]{WyczyscPamiecHashy(katalogAplikacji),WyczyscMiniatury(katalogAplikacji)}){usuniete.Pliki+=czesc.Pliki;usuniete.Bajty+=czesc.Bajty;}
+        foreach(string pusty in new[]{Path.Combine(dane,"miniatury"),dane})
+            try{if(Directory.Exists(pusty)&&!Dowiazanie(pusty)&&!Directory.EnumerateFileSystemEntries(pusty).Any())Directory.Delete(pusty);}catch(IOException){}catch(UnauthorizedAccessException){}
+        return usuniete;
     }
 
     // Usuwa wyłącznie pliki miniatur o nazwie <SHA-256>.png / .png.json bezpośrednio w dane\miniatury.

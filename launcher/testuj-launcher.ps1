@@ -17,7 +17,7 @@ try {
     if($proces.ExitCode -ne 0){
         if($katalogProby){Set-ZnacznikNieudanejProby $katalogProby ('ExitCode '+$proces.ExitCode)}
         Add-HistoriaTestow 'launcher' $false $zegarProby.Elapsed.TotalSeconds ('ExitCode '+$proces.ExitCode)
-        Limit-NieudaneProbyTestowe 'launcher' 3
+        Limit-NieudaneProbyTestowe 'launcher' $(if($ZachowajArtefakty){3}else{0})
         throw ('Testy launchera zakończyły się kodem '+$proces.ExitCode)
     }
     Add-HistoriaTestow 'launcher' $true $zegarProby.Elapsed.TotalSeconds 'A-C, uruchomiona aplikacja, odzyskiwanie, GUI'
