@@ -25,6 +25,35 @@ public static class TestySkanera {
         AnulowanieZablokowanegoOdczytu(wyniki);
         BezPlikowRoboczych(katalog,wyniki);
         LekkiSkan(katalog,wyniki);
+        ZdarzeniaDlugieSciezkiTypy(katalog,wyniki);
+    }
+    // Poprawki: stare zdarzenia pominięć znikają, długie ścieżki bez \\?\, jedna klasyfikacja typów w skanie i po F5.
+    static void ZdarzeniaDlugieSciezkiTypy(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"zdarzenia-dlugie",(zrodla,sciezkaPamieci)=>{
+            // 1. Zdarzenie pominięcia nie przeżywa skanu, w którym już go nie ma, i nie zostaje zdublowane.
+            string pomijany=Path.Combine(zrodla,"pomijany");Directory.CreateDirectory(pomijany);File.WriteAllBytes(Path.Combine(zrodla,"zwykly.bin"),new byte[3]);
+            using(var baza=new Baza(Program.Indeks,true)){baza.Wykonaj("INSERT INTO zdarzenia VALUES(?,?,?)",pomijany,"pominiety_link_lub_chmura","stare");baza.Wykonaj("INSERT INTO zdarzenia VALUES(?,?,?)",Path.Combine(pomijany,"x.bin"),"blad_hash","stare");}
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+            using(var baza=new Baza(Program.Indeks,false))Wymagaj(Liczba(baza,"SELECT count(*) FROM zdarzenia WHERE rodzaj IN('pominiety_link_lub_chmura','blad_hash','niskopriorytetowy_pominiety','blad_odczytu_folderu')")==0,"Nieaktualne zdarzenia pominięć znikają po skanie zakresu");
+            // 2. Ścieżka od 248 znaków: wpisy bez przedrostka \\?\ i hashowalne.
+            string dlugi=zrodla;int numer=0;while(dlugi.Length<260){dlugi=Path.Combine(dlugi,"folder-o-dlugiej-nazwie-"+(numer++));}
+            Directory.CreateDirectory(dlugi);byte[] tresc=new byte[2048];new Random(5).NextBytes(tresc);
+            File.WriteAllBytes(Path.Combine(dlugi,"a.bin"),tresc);File.WriteAllBytes(Path.Combine(zrodla,"b.bin"),tresc);
+            var wpisy=Skaner.WpisyFolderu(dlugi);
+            Wymagaj(wpisy.Count==1&&!wpisy[0].Sciezka.StartsWith(@"\\?\")&&wpisy[0].Sciezka==Path.Combine(dlugi,"a.bin"),"Długa ścieżka nie dostaje przedrostka \\\\?\\");
+            string komunikat=Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+            using(var baza=new Baza(Program.Indeks,false)){
+                Wymagaj(Liczba(baza,"SELECT count(*) FROM pliki WHERE sciezka LIKE '\\\\?\\%' ESCAPE '^'")==0&&Liczba(baza,"SELECT count(*) FROM pliki WHERE sciezka=?",Path.Combine(dlugi,"a.bin"))==1,"Indeks nie zawiera ścieżek z przedrostkiem");
+                Wymagaj(Liczba(baza,"SELECT count(*) FROM grupy_duplikatow WHERE lokalizacje=2")==1&&Liczba(baza,"SELECT count(*) FROM zdarzenia WHERE rodzaj='blad_hash'")==0,"Plik w długiej ścieżce trafia do grupy duplikatów: "+komunikat);
+            }
+            // 3. F5 klasyfikuje jak skan.
+            string[] nazwy={"a.mp3","b.insv","c.md","d.arw","e.tgz","f.txt","g.xyz"};
+            foreach(string nazwa in nazwy)File.WriteAllBytes(Path.Combine(zrodla,"typy-"+nazwa),new byte[1]);
+            OperacjePlikowe.OdswiezFolder(zrodla);
+            using(var baza=new Baza(Program.Indeks,false))foreach(string nazwa in nazwy)
+                Wymagaj((string)baza.Wartosc("SELECT typ FROM pliki WHERE sciezka=?",Path.Combine(zrodla,"typy-"+nazwa))==Skaner.NazwaTypu(nazwa),"Typ po F5 zgodny ze skanem: "+nazwa);
+        });
+        wyniki.Add("Skaner: zdarzenia pominięć czyszczone, długie ścieżki bez \\\\?\\, wspólna klasyfikacja typów po F5: OK");
     }
     // Wariant „bez plików roboczych”: indeks i pamięć skrótów w RAM, miniatury bez zapisu, katalog aplikacji pozostaje pusty.
     static void BezPlikowRoboczych(string katalog,List<string> wyniki){

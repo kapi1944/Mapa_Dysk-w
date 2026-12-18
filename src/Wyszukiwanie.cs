@@ -45,7 +45,6 @@ public static class Wyszukiwarka {
     public static readonly string[] AtrybutyPliku={"Ukryty","Tylko do odczytu","Systemowy","Archiwalny","Skompresowany","Zaszyfrowany","Offline / w chmurze","Dowiązanie (link)"};
     public static readonly string[] Jednostki={"B","KB","MB","GB","TB"};
     static readonly HashSet<string> RozszerzeniaTekstowe=new HashSet<string>(".txt .md .log .csv .tsv .json .xml .ini .cfg .conf .yaml .yml .nfo .srt .sub .vtt".Split(' '),StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> FolderySystemowe=new HashSet<string>(new[]{"windows","program files","program files (x86)","programdata","appdata","recovery","system volume information","$recycle.bin","$windows.~ws","$windows.~bt","$getcurrent","esd","perflogs","msocache","config.msi"},StringComparer.OrdinalIgnoreCase);
     public static string[] Operatory(string atrybut){
         switch(atrybut){
             case "Nazwa":case "Ścieżka":return new[]{"zawiera","nie zawiera","zaczyna się od","kończy się na","jest równa","pasuje do wzorca (* ?)","wyrażenie regularne"};
@@ -147,7 +146,7 @@ public static class Wyszukiwarka {
                         if(token.IsCancellationRequested){stan.Przerwane=true;break;}
                         stan.Elementy++;FileAttributes atrybuty;try{atrybuty=info.Attributes;}catch(IOException){stan.Bledy++;continue;}
                         bool folder=(atrybuty&FileAttributes.Directory)!=0;
-                        if(folder&&!kryteria.Systemowe&&(FolderySystemowe.Contains(info.Name)||(atrybuty&(FileAttributes.Hidden|FileAttributes.System))==(FileAttributes.Hidden|FileAttributes.System)))continue;
+                        if(folder&&!kryteria.Systemowe&&(Skaner.Systemowe.Contains(info.Name)||(atrybuty&(FileAttributes.Hidden|FileAttributes.System))==(FileAttributes.Hidden|FileAttributes.System)))continue;
                         var element=Element(info);
                         if(test(element,indeks)){if(wyniki.Count>=limit){stan.Limit=true;break;}element.Duplikat=!element.Folder&&indeks.JestDuplikatem(element.Sciezka);wyniki.Add(element);}
                         // Bez przechodzenia przez linki/junction (pętle, inne woluminy).

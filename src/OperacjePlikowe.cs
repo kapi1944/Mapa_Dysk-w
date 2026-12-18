@@ -53,15 +53,16 @@ public static class OperacjePlikowe {
                         baza.Wykonaj("UPDATE "+tabela+" SET sciezka=?"+(kolumna==null?"":","+kolumna+"=?")+" WHERE sciezka=?",kolumna==null?new object[]{aktualna,poprzednia}:new object[]{aktualna,Podmien(Convert.ToString(r[1]),stara,nowa),poprzednia});
                     }
                 }
-                if(jestFolder)baza.Wykonaj("UPDATE widok_folderow SET nazwa=?,sygnal=? WHERE sciezka=?",nazwa,Regex.IsMatch(nazwa,"zgr|zrzut|backup|kopia|zapasow|stare|archiw|dcim|camera|pobrane|downloads|dysk_[kwy]|tymczas",RegexOptions.IgnoreCase)?1:0,nowa);
+                if(jestFolder)baza.Wykonaj("UPDATE widok_folderow SET nazwa=?,sygnal=? WHERE sciezka=?",nazwa,Skaner.SygnalNazwy(nazwa)?1:0,nowa);
                 else baza.Wykonaj("UPDATE pliki SET typ=? WHERE sciezka=?",Typ(nowa),nowa);
                 PrzeliczRodzicow(baza,rodzic);baza.Wykonaj("COMMIT");
             }catch{baza.Wykonaj("ROLLBACK");if(zmieniono&&!ZmienNazweWindows(nowa,stara,0))throw new IOException("Nazwa została zmieniona na "+nowa+", ale zapis indeksu i przywrócenie nazwy nie powiodły się. Użyj F5.");throw;}
         }
         try{Kafelki.ZmienSciezkiCache(stara,nowa);}catch(Exception bladCache){try{File.AppendAllText(Path.Combine(Program.Katalog,"bledy-cache.log"),Komunikat(bladCache)+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}}if(ZmienionoNazwe!=null)ZmienionoNazwe(stara,nowa);return nowa;
     }
-    static string Typ(string sciezka){string k=Kafelki.Kategoria(new Wiersz {Rodzaj="plik",Sciezka=sciezka});return k=="Film"?"filmy":k=="Zdjęcie"?"zdjecia":k=="Dokument"||k=="Arkusz"?"dokumenty":k=="Archiwum"||k=="Obraz dysku / backup"?"archiwa":"inne";}
-    static void DodajFolder(Baza baza,DirectoryInfo dane,bool pusty){string rodzic=dane.Parent==null?null:dane.Parent.FullName;bool systemowy=Regex.IsMatch(dane.FullName,@"(^|\\)(Windows|Program Files(?: \(x86\))?|ProgramData|AppData|Recovery|System Volume Information|\$Recycle.Bin)(\\|$)",RegexOptions.IgnoreCase);baza.Wykonaj("INSERT OR IGNORE INTO widok_folderow VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",dane.FullName,rodzic,dane.Name,pusty?0:-1,0,0,(dane.LastWriteTimeUtc-Program.Epoka).TotalSeconds,0,0,0,0,0,0,0,systemowy?1:0,pusty?"":"Nie przeskanowano podfolderu",0);}
+    // Ta sama klasyfikacja co w skanie, żeby sumy typów w folderze nie zmieniały się po F5 ani zmianie nazwy.
+    static string Typ(string sciezka){return Skaner.NazwaTypu(sciezka);}
+    static void DodajFolder(Baza baza,DirectoryInfo dane,bool pusty){string rodzic=dane.Parent==null?null:dane.Parent.FullName;bool systemowy=Skaner.CzySystemowy(dane.FullName);baza.Wykonaj("INSERT OR IGNORE INTO widok_folderow VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",dane.FullName,rodzic,dane.Name,pusty?0:-1,0,0,(dane.LastWriteTimeUtc-Program.Epoka).TotalSeconds,0,0,0,0,0,0,0,systemowy?1:0,pusty?"":"Nie przeskanowano podfolderu",0);}
     static void PrzeliczRodzicow(Baza baza,string folder){
         while(!String.IsNullOrEmpty(folder)){
             var dane=baza.Zapytaj("SELECT rodzic,rozmiar FROM widok_folderow WHERE sciezka=?",folder);if(dane.Count==0)break;
@@ -75,7 +76,10 @@ public static class OperacjePlikowe {
         using(var baza=new Baza(Program.Indeks,true)){baza.Wykonaj("BEGIN IMMEDIATE");try{
             DodajFolder(baza,new DirectoryInfo(folder),false);var obecne=new HashSet<string>(wpisy.Select(w=>w.FullName),StringComparer.OrdinalIgnoreCase);
             foreach(var r in baza.Zapytaj("SELECT sciezka FROM pliki WHERE folder=? UNION SELECT sciezka FROM widok_folderow WHERE rodzic=?",folder,folder))if(!obecne.Contains((string)r[0]))foreach(string tabela in new[]{"pliki","widok_folderow","lokalizacje_duplikatow"})baza.Wykonaj("DELETE FROM "+tabela+" WHERE sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^'",r[0],Program.Prefiks((string)r[0]));
-            foreach(var wpis in wpisy){if((wpis.Attributes&FileAttributes.Directory)!=0){DodajFolder(baza,(DirectoryInfo)wpis,false);continue;}var plik=(FileInfo)wpis;double zmiana=(plik.LastWriteTimeUtc-Program.Epoka).TotalSeconds;
+            foreach(var wpis in wpisy){
+                // Jak skan: bez dowiązań i plików wymagających pobrania z chmury. Rekord już istniejący zostaje (nie trafia do usunięcia, bo jest w „obecne”).
+                if(((int)wpis.Attributes&Skaner.AtrybutyPomijane)!=0)continue;
+                if((wpis.Attributes&FileAttributes.Directory)!=0){DodajFolder(baza,(DirectoryInfo)wpis,false);continue;}var plik=(FileInfo)wpis;double zmiana=(plik.LastWriteTimeUtc-Program.Epoka).TotalSeconds;
                 baza.Wykonaj("INSERT OR IGNORE INTO pliki(sciezka,folder,rozmiar,zmiana,typ,atrybuty,urzadzenie,tozsamosc) VALUES(?,?,?,?,?,?,'0','0')",plik.FullName,folder,plik.Length,zmiana,Typ(plik.FullName),(int)plik.Attributes);
                 baza.Wykonaj("UPDATE pliki SET sha256=CASE WHEN rozmiar=? AND abs(zmiana-?)<0.001 THEN sha256 ELSE NULL END,probka=CASE WHEN rozmiar=? AND abs(zmiana-?)<0.001 THEN probka ELSE NULL END,rozmiar=?,zmiana=?,typ=?,atrybuty=? WHERE sciezka=?",plik.Length,zmiana,plik.Length,zmiana,plik.Length,zmiana,Typ(plik.FullName),(int)plik.Attributes,plik.FullName);
             }

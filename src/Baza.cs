@@ -39,7 +39,8 @@ public sealed class Baza : IDisposable {
                     "CREATE INDEX foldery_zmiana ON widok_folderow(zmiana DESC)",
                     "CREATE INDEX duplikaty_potencjal ON grupy_duplikatow(potencjal DESC)",
                     "CREATE INDEX lokalizacje_grupa ON lokalizacje_duplikatow(grupa)",
-                    "CREATE INDEX lokalizacje_sciezka ON lokalizacje_duplikatow(sciezka)"
+                    "CREATE INDEX lokalizacje_sciezka ON lokalizacje_duplikatow(sciezka)",
+                    "CREATE INDEX zdarzenia_rodzaj ON zdarzenia(rodzaj,sciezka)"
                 })baza.Wykonaj(sql);
                 baza.Wykonaj("COMMIT");
             }catch{baza.Wykonaj("ROLLBACK");throw;}
