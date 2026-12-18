@@ -60,15 +60,20 @@ public static class PodgladyMultimediow {
     public static void ObslugaKola(object nadawca,MouseWheelEventArgs e){if((Keyboard.Modifiers&ModifierKeys.Control)==0)return;e.Handled=true;UstawSkale(SkalaPoKole(Skala,e.Delta));}
 
     // ---------- pamięć podręczna ----------
-    sealed class Wpis {public string Klucz;public ImageSource Obraz;public long Rozmiar;public long Zmiana;}
+    sealed class Wpis {public string Klucz;public ImageSource Obraz;public long Rozmiar;public long Zmiana;public long Bajty;}
+    // Oprócz liczby wpisów pamięć ma limit bajtów (miniatury 512 px po ~0,6 MB każda), żeby 300 dużych obrazów nie zajmowało setek MB.
+    public const long LimitBajtow=96L*1024*1024;
+    static long sumaBajtow;
+    static long Bajty(ImageSource obraz){var bitmapa=obraz as BitmapSource;return bitmapa==null?4096:(long)bitmapa.PixelWidth*bitmapa.PixelHeight*4;}
+    internal static long BajtyWPamieci {get{lock(blokada)return sumaBajtow;}}
     static readonly object blokada=new object();
     static readonly Dictionary<string,LinkedListNode<Wpis>> pamiec=new Dictionary<string,LinkedListNode<Wpis>>(StringComparer.OrdinalIgnoreCase);
     static readonly LinkedList<Wpis> kolejnosc=new LinkedList<Wpis>();
     static readonly SemaphoreSlim pracownicyObrazow=new SemaphoreSlim(2),pracownicyAudio=new SemaphoreSlim(1);
     public static int LiczbaWpisow {get{lock(blokada)return pamiec.Count;}}
     public static string Klucz(string sciezka,string typ,int kubelek){return typ=="Audio"?sciezka+"|fala":sciezka+"|"+kubelek;}
-    static bool Odczytaj(string klucz,long rozmiar,long zmiana,out ImageSource obraz){lock(blokada){LinkedListNode<Wpis> wezel;obraz=null;if(!pamiec.TryGetValue(klucz,out wezel))return false;if(wezel.Value.Rozmiar!=rozmiar||wezel.Value.Zmiana!=zmiana){kolejnosc.Remove(wezel);pamiec.Remove(klucz);return false;}kolejnosc.Remove(wezel);kolejnosc.AddFirst(wezel);obraz=wezel.Value.Obraz;return true;}}
-    static void Zapamietaj(string klucz,long rozmiar,long zmiana,ImageSource obraz){lock(blokada){LinkedListNode<Wpis> stary;if(pamiec.TryGetValue(klucz,out stary)){kolejnosc.Remove(stary);pamiec.Remove(klucz);}var wezel=kolejnosc.AddFirst(new Wpis {Klucz=klucz,Obraz=obraz,Rozmiar=rozmiar,Zmiana=zmiana});pamiec[klucz]=wezel;while(pamiec.Count>LimitPamieci){var ostatni=kolejnosc.Last;kolejnosc.RemoveLast();pamiec.Remove(ostatni.Value.Klucz);}}}
+    static bool Odczytaj(string klucz,long rozmiar,long zmiana,out ImageSource obraz){lock(blokada){LinkedListNode<Wpis> wezel;obraz=null;if(!pamiec.TryGetValue(klucz,out wezel))return false;if(wezel.Value.Rozmiar!=rozmiar||wezel.Value.Zmiana!=zmiana){kolejnosc.Remove(wezel);pamiec.Remove(klucz);sumaBajtow-=wezel.Value.Bajty;return false;}kolejnosc.Remove(wezel);kolejnosc.AddFirst(wezel);obraz=wezel.Value.Obraz;return true;}}
+    static void Zapamietaj(string klucz,long rozmiar,long zmiana,ImageSource obraz){lock(blokada){LinkedListNode<Wpis> stary;if(pamiec.TryGetValue(klucz,out stary)){kolejnosc.Remove(stary);pamiec.Remove(klucz);sumaBajtow-=stary.Value.Bajty;}long bajty=Bajty(obraz);var wezel=kolejnosc.AddFirst(new Wpis {Klucz=klucz,Obraz=obraz,Rozmiar=rozmiar,Zmiana=zmiana,Bajty=bajty});pamiec[klucz]=wezel;sumaBajtow+=bajty;while(pamiec.Count>LimitPamieci||(sumaBajtow>LimitBajtow&&pamiec.Count>1)){var ostatni=kolejnosc.Last;kolejnosc.RemoveLast();pamiec.Remove(ostatni.Value.Klucz);sumaBajtow-=ostatni.Value.Bajty;}}}
 
     // Zwraca zamrożony ImageSource albo null (brak pliku, brak kodeka, plik w chmurze itp.). Nie modyfikuje pliku.
     public static async Task<ImageSource> Pobierz(string sciezka,string typ,int kubelek,CancellationToken token){
@@ -247,7 +252,7 @@ public sealed class MiniaturaPozycji : Border {
         Anuluj();var token=new CancellationTokenSource();odwolanie=token;trwa=true;
         try{
             string sciezka=element.Sciezka;
-            if(element.Rodzaj=="duplikat"){long grupa=element.Grupa;sciezka=await Task.Run(()=>ReprezentantGrupy(grupa),token.Token);if(sciezka==null||token.IsCancellationRequested||!Object.ReferenceEquals(element,biezacy))return;ikona.Element=new Wiersz {Rodzaj="plik",Sciezka=sciezka,Nazwa=Path.GetFileName(sciezka)};}
+            if(element.Rodzaj=="duplikat"){long grupa=element.Grupa;sciezka=element.Reprezentant??await Task.Run(()=>ReprezentantGrupy(grupa),token.Token);if(sciezka==null||token.IsCancellationRequested||!Object.ReferenceEquals(element,biezacy))return;element.Reprezentant=sciezka;ikona.Element=new Wiersz {Rodzaj="plik",Sciezka=sciezka,Nazwa=Path.GetFileName(sciezka)};}
             string typ=PodgladyMultimediow.Typ(sciezka);if(typ==null)return;
             var wynik=await PodgladyMultimediow.Pobierz(sciezka,typ,kubelek,token.Token);
             if(token.IsCancellationRequested||!Object.ReferenceEquals(element,biezacy)||wynik==null)return;

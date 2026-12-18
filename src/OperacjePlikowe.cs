@@ -47,7 +47,7 @@ public static class OperacjePlikowe {
                 if(!ZmienNazweWindows(stara,nowa,0))BladWindows();zmieniono=true;
                 foreach(string tabela in new[]{"pliki","widok_folderow","lokalizacje_duplikatow","zdarzenia"}){
                     string kolumna=tabela=="widok_folderow"?"rodzic":(tabela=="pliki"||tabela=="lokalizacje_duplikatow"?"folder":null);
-                    string warunek="sciezka=? COLLATE NOCASE"+(jestFolder?" OR sciezka LIKE ? ESCAPE '^'":"");object[] argumenty=jestFolder?new object[]{stara,Program.Prefiks(stara)}:new object[]{stara};
+                    string warunek="sciezka=? COLLATE NOCASE"+(jestFolder?" OR (sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE)":"");object[] argumenty=jestFolder?new object[]{stara,Program.ZakresOd(stara),Program.ZakresDo(stara)}:new object[]{stara};
                     foreach(var r in baza.Zapytaj("SELECT sciezka"+(kolumna==null?"":","+kolumna)+" FROM "+tabela+" WHERE "+warunek,argumenty)){
                         string poprzednia=(string)r[0],aktualna=Podmien(poprzednia,stara,nowa);
                         baza.Wykonaj("UPDATE "+tabela+" SET sciezka=?"+(kolumna==null?"":","+kolumna+"=?")+" WHERE sciezka=?",kolumna==null?new object[]{aktualna,poprzednia}:new object[]{aktualna,Podmien(Convert.ToString(r[1]),stara,nowa),poprzednia});
@@ -75,7 +75,7 @@ public static class OperacjePlikowe {
         SprawdzFolder(folder);var wpisy=new DirectoryInfo(folder).GetFileSystemInfos();
         using(var baza=new Baza(Program.Indeks,true)){baza.Wykonaj("BEGIN IMMEDIATE");try{
             DodajFolder(baza,new DirectoryInfo(folder),false);var obecne=new HashSet<string>(wpisy.Select(w=>w.FullName),StringComparer.OrdinalIgnoreCase);
-            foreach(var r in baza.Zapytaj("SELECT sciezka FROM pliki WHERE folder=? UNION SELECT sciezka FROM widok_folderow WHERE rodzic=?",folder,folder))if(!obecne.Contains((string)r[0]))foreach(string tabela in new[]{"pliki","widok_folderow","lokalizacje_duplikatow"})baza.Wykonaj("DELETE FROM "+tabela+" WHERE sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^'",r[0],Program.Prefiks((string)r[0]));
+            foreach(var r in baza.Zapytaj("SELECT sciezka FROM pliki WHERE folder=? UNION SELECT sciezka FROM widok_folderow WHERE rodzic=?",folder,folder))if(!obecne.Contains((string)r[0]))foreach(string tabela in new[]{"pliki","widok_folderow","lokalizacje_duplikatow"})baza.Wykonaj("DELETE FROM "+tabela+" WHERE sciezka=? COLLATE NOCASE OR (sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE)",r[0],Program.ZakresOd((string)r[0]),Program.ZakresDo((string)r[0]));
             foreach(var wpis in wpisy){
                 // Jak skan: bez dowiązań i plików wymagających pobrania z chmury. Rekord już istniejący zostaje (nie trafia do usunięcia, bo jest w „obecne”).
                 if(((int)wpis.Attributes&Skaner.AtrybutyPomijane)!=0)continue;

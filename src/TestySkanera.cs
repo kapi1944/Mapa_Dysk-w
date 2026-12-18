@@ -13,19 +13,43 @@ public static class TestySkanera {
     static void Wymagaj(bool warunek,string opis){if(!warunek)throw new InvalidOperationException("TEST: "+opis);}
     static long Liczba(Baza baza,string sql,params object[] argumenty){return Convert.ToInt64(baza.Wartosc(sql,argumenty));}
     public static void Uruchom(string katalog,List<string> wyniki){
-        Probki(katalog,wyniki);
-        NiedostepnyFolder(katalog,wyniki);
-        PamiecPoAnulowaniu(katalog,wyniki);
-        UszkodzonaPamiec(katalog,wyniki);
-        DziennikIPomiar(katalog,wyniki);
-        SzybszySha(katalog,wyniki);
-        PamiecPolecen(katalog,wyniki);
-        UpsertIRezerwa(katalog,wyniki);
-        MiejsceIPorzadki(katalog,wyniki);
-        AnulowanieZablokowanegoOdczytu(wyniki);
-        BezPlikowRoboczych(katalog,wyniki);
-        LekkiSkan(katalog,wyniki);
+        // Dotychczasowe próby sprawdzają pełną ścieżkę SHA-256 także na małych plikach, więc przejmowanie skrótu z próbki jest w nich wyłączone.
+        Skaner.SkrotZProbki=false;
+        try{
+            Probki(katalog,wyniki);
+            NiedostepnyFolder(katalog,wyniki);
+            PamiecPoAnulowaniu(katalog,wyniki);
+            UszkodzonaPamiec(katalog,wyniki);
+            DziennikIPomiar(katalog,wyniki);
+            SzybszySha(katalog,wyniki);
+            PamiecPolecen(katalog,wyniki);
+            UpsertIRezerwa(katalog,wyniki);
+            MiejsceIPorzadki(katalog,wyniki);
+            AnulowanieZablokowanegoOdczytu(wyniki);
+            BezPlikowRoboczych(katalog,wyniki);
+            LekkiSkan(katalog,wyniki);
+        }finally{Skaner.SkrotZProbki=true;}
         ZdarzeniaDlugieSciezkiTypy(katalog,wyniki);
+        SkrotZProbkiMalePliki(katalog,wyniki);
+    }
+    // Mały plik: SHA-256 pochodzi z próbki bez drugiego odczytu, zmieniony plik dostaje nowy skrót, duplikaty są wykrywane tak samo.
+    static void SkrotZProbkiMalePliki(string katalog,List<string> wyniki){
+        WProbiePamieci(katalog,"skrot-z-probki",(zrodla,sciezkaPamieci)=>{
+            byte[] tresc=new byte[5000];new Random(21).NextBytes(tresc);
+            string a=Path.Combine(zrodla,"a.bin"),b=Path.Combine(zrodla,"b.bin");File.WriteAllBytes(a,tresc);File.WriteAllBytes(b,tresc);
+            long hashePrzed=Skaner.LiczbaHashowan,probkiPrzed=Skaner.LiczbaProbek;
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+            Wymagaj(Skaner.LiczbaProbek-probkiPrzed==2&&Skaner.LiczbaHashowan-hashePrzed==0,"Małe pliki nie są czytane drugi raz do SHA-256");
+            string oczekiwany=BitConverter.ToString(SHA256.Create().ComputeHash(tresc)).Replace("-","").ToLowerInvariant();
+            using(var indeks=new Baza(Program.Indeks,false)){
+                Wymagaj((string)indeks.Wartosc("SELECT sha256 FROM pliki WHERE sciezka=?",a)==oczekiwany,"SHA-256 z próbki równa się pełnemu SHA-256 pliku");
+                Wymagaj(Liczba(indeks,"SELECT count(*) FROM grupy_duplikatow WHERE lokalizacje=2")==1&&Liczba(indeks,"SELECT count(*) FROM pliki WHERE sciezka IN(?,?) AND urzadzenie<>'0' AND tozsamosc<>'0'",a,b)==2,"Grupa duplikatów i tożsamości plików");
+            }
+            tresc[10]^=1;File.WriteAllBytes(b,tresc);File.SetLastWriteTimeUtc(b,File.GetLastWriteTimeUtc(b).AddSeconds(3));
+            Skaner.Skanuj(zrodla,true,CancellationToken.None,s=>{});
+            using(var indeks=new Baza(Program.Indeks,false))Wymagaj(Liczba(indeks,"SELECT count(*) FROM grupy_duplikatow")==0&&(string)indeks.Wartosc("SELECT sha256 FROM pliki WHERE sciezka=?",b)!=oczekiwany,"Zmieniony plik dostaje nowy skrót i wychodzi z grupy");
+        });
+        wyniki.Add("Małe pliki: SHA-256 z próbki bez drugiego odczytu, duplikaty i unieważnienie po zmianie: OK");
     }
     // Poprawki: stare zdarzenia pominięć znikają, długie ścieżki bez \\?\, jedna klasyfikacja typów w skanie i po F5.
     static void ZdarzeniaDlugieSciezkiTypy(string katalog,List<string> wyniki){
@@ -52,6 +76,18 @@ public static class TestySkanera {
             OperacjePlikowe.OdswiezFolder(zrodla);
             using(var baza=new Baza(Program.Indeks,false))foreach(string nazwa in nazwy)
                 Wymagaj((string)baza.Wartosc("SELECT typ FROM pliki WHERE sciezka=?",Path.Combine(zrodla,"typy-"+nazwa))==Skaner.NazwaTypu(nazwa),"Typ po F5 zgodny ze skanem: "+nazwa);
+            // 4/7. Zakres folderu: wielkość liter nie ma znaczenia, % i _ w nazwach nie są wieloznacznikami, zapytanie używa indeksu.
+            string zPodkresleniem=Path.Combine(zrodla,"dane_a%"),obcy=Path.Combine(zrodla,"daneXa%");Directory.CreateDirectory(zPodkresleniem);Directory.CreateDirectory(obcy);
+            File.WriteAllBytes(Path.Combine(zPodkresleniem,"w.bin"),new byte[7]);File.WriteAllBytes(Path.Combine(obcy,"n.bin"),new byte[9]);
+            Skaner.Skanuj(zrodla,false,CancellationToken.None,s=>{});
+            const string zakres="SELECT count(*) FROM pliki WHERE sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE";
+            using(var baza=new Baza(Program.Indeks,false)){
+                string wielkie=Path.Combine(zrodla,"DANE_A%"); // NOCASE w SQLite zna wielkość liter tylko dla ASCII, jak dotychczasowe COLLATE NOCASE
+                Wymagaj(Liczba(baza,zakres,Program.ZakresOd(wielkie),Program.ZakresDo(wielkie))==1,"Zakres folderu ignoruje wielkość liter i znaki % oraz _ w nazwie");
+                string plan=String.Join(" ",baza.Zapytaj("EXPLAIN QUERY PLAN "+zakres,Program.ZakresOd(zPodkresleniem),Program.ZakresDo(zPodkresleniem)).Select(r=>Convert.ToString(r[3])));
+                Wymagaj(plan.Contains("SEARCH"),"Zakres folderu używa indeksu: "+plan);
+            }
+            string szukany="%_^";Wymagaj(Program.Zawiera(szukany)=="%^%^_^^%","Filtr tekstowy escapuje % _ ^");
         });
         wyniki.Add("Skaner: zdarzenia pominięć czyszczone, długie ścieżki bez \\\\?\\, wspólna klasyfikacja typów po F5: OK");
     }
@@ -363,7 +399,7 @@ public static class TestySkanera {
                 using(var baza=new Baza(Program.Indeks,false)){
                     var pliki=baza.Zapytaj("SELECT replace(sciezka,?,''),replace(folder,?,''),rozmiar,zmiana,typ,probka,sha256 FROM pliki ORDER BY sciezka",zrodla,zrodla);
                     var grupy=baza.Zapytaj("SELECT sha256,rozmiar,lokalizacje,niezalezne,zajete,potencjal,niepewne FROM grupy_duplikatow ORDER BY sha256");
-                    var foldery=baza.Zapytaj("SELECT replace(sciezka,?,''),rozmiar,pliki,podfoldery,duplikaty FROM widok_folderow WHERE sciezka=? OR sciezka LIKE ? ESCAPE '^' ORDER BY sciezka",zrodla,zrodla,Program.Prefiks(zrodla));
+                    var foldery=baza.Zapytaj("SELECT replace(sciezka,?,''),rozmiar,pliki,podfoldery,duplikaty FROM widok_folderow WHERE sciezka=? OR (sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE) ORDER BY sciezka",zrodla,zrodla,Program.ZakresOd(zrodla),Program.ZakresDo(zrodla));
                     Wymagaj(pliki.Count==5&&grupy.Count==2&&grupy.All(g=>Convert.ToInt64(g[2])==2),(upsert?"Upsert":"Rezerwa")+": pięć plików i dwie grupy po dwie kopie");
                     Wymagaj(pliki.Single(r=>(string)r[0]==@"\film.mp4")[6]==null,(upsert?"Upsert":"Rezerwa")+": zmieniona treść bez starego SHA-256");
                     zrzuty.Add(Program.Json.Serialize(new object[]{pliki,grupy,foldery}));

@@ -37,7 +37,7 @@ public sealed class MetadaneKafelka {
 }
 public static class Kafelki {
     public static void ZmienSciezkiCache(string stara,string nowa){
-        using(var baza=new Baza(Program.Indeks,false))foreach(var r in baza.Zapytaj("SELECT sciezka,rozmiar,zmiana FROM pliki WHERE sciezka=? COLLATE NOCASE OR sciezka LIKE ? ESCAPE '^'",nowa,Program.Prefiks(nowa))){
+        using(var baza=new Baza(Program.Indeks,false))foreach(var r in baza.Zapytaj("SELECT sciezka,rozmiar,zmiana FROM pliki WHERE sciezka=? COLLATE NOCASE OR (sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE)",nowa,Program.ZakresOd(nowa),Program.ZakresDo(nowa))){
             string sciezka=(string)r[0],przed=OperacjePlikowe.Podmien(sciezka,nowa,stara),sufiks="|"+r[1]+"|"+Convert.ToDouble(r[2]).ToString("R",System.Globalization.CultureInfo.InvariantCulture),klucz=przed+sufiks,oryginal;
             lock(blokada){if(Ustawienia.KluczeMiniatur.TryGetValue(klucz,out oryginal))klucz=oryginal;
             Ustawienia.KluczeMiniatur[sciezka+sufiks]=klucz;}

@@ -26,7 +26,10 @@ public sealed class KryteriaWyszukiwania {
     public KryteriaWyszukiwania(){Zakresy=new List<string>();Podfoldery=true;WszystkieWarunki=true;Warunki=new List<WarunekWyszukiwania>();}
 }
 public sealed class WynikWyszukiwania {
-    public string Nazwa {get;set;} public string Sciezka {get;set;} public string Lokalizacja {get;set;} public string Rozszerzenie {get;set;} public string Rodzaj {get;set;}
+    public string Nazwa {get;set;} public string Sciezka {get;set;} public string Lokalizacja {get;set;} public string Rozszerzenie {get;set;}
+    // Rodzaj liczony przy pierwszym użyciu: warunki bez rodzaju nie płacą za klasyfikację każdego przejrzanego elementu.
+    string rodzaj;
+    public string Rodzaj {get{if(rodzaj==null)rodzaj=Wyszukiwarka.RodzajElementu(Sciezka,Folder);return rodzaj;}set{rodzaj=value;}}
     public bool Folder; public long Rozmiar=-1; public DateTime Utworzono,Zmodyfikowano,Dostep; public FileAttributes Atrybuty; public bool Duplikat; public bool RozmiarZIndeksu;
     Wiersz element;
     public Wiersz Element {get{if(element==null)element=new Wiersz {Rodzaj=Folder?"folder":"plik",Sciezka=Sciezka,Nazwa=Nazwa,Rozmiar=Rozmiar};return element;}}
@@ -118,7 +121,7 @@ public static class Wyszukiwarka {
     }
     public static WynikWyszukiwania Element(FileSystemInfo info){
         bool folder=(info.Attributes&FileAttributes.Directory)!=0;var w=new WynikWyszukiwania {Nazwa=info.Name,Sciezka=info.FullName,Folder=folder,Atrybuty=info.Attributes,Lokalizacja=Path.GetDirectoryName(info.FullName)??""};
-        w.Rozszerzenie=folder?"":Path.GetExtension(info.Name).TrimStart('.');w.Rodzaj=RodzajElementu(info.FullName,folder);
+        w.Rozszerzenie=folder?"":Path.GetExtension(info.Name).TrimStart('.');
         try{w.Utworzono=info.CreationTime;w.Zmodyfikowano=info.LastWriteTime;w.Dostep=info.LastAccessTime;}catch(IOException){}catch(UnauthorizedAccessException){}
         if(!folder){var plik=info as FileInfo;try{if(plik!=null)w.Rozmiar=plik.Length;}catch(IOException){}catch(UnauthorizedAccessException){}}
         return w;
@@ -196,7 +199,7 @@ public sealed class ZrodloIndeksu : IDisposable {
     Baza baza;readonly HashSet<string> duplikaty=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public ZrodloIndeksu(IEnumerable<string> zakresy,bool wczytajDuplikaty){
         try{if(String.IsNullOrEmpty(Program.Indeks)||(!Baza.WPamieci(Program.Indeks)&&!File.Exists(Program.Indeks)))return;baza=new Baza(Program.Indeks,false);
-            if(wczytajDuplikaty)foreach(string zakres in zakresy){foreach(var r in baza.Zapytaj("SELECT sciezka FROM lokalizacje_duplikatow WHERE sciezka LIKE ? ESCAPE '^'",Program.Prefiks(zakres)))duplikaty.Add(Convert.ToString(r[0]));}
+            if(wczytajDuplikaty)foreach(string zakres in zakresy){foreach(var r in baza.Zapytaj("SELECT sciezka FROM lokalizacje_duplikatow WHERE (sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE)",Program.ZakresOd(zakres),Program.ZakresDo(zakres)))duplikaty.Add(Convert.ToString(r[0]));}
         }catch(Exception blad){if(blad is OutOfMemoryException)throw;Zamknij();}
     }
     public bool JestDuplikatem(string sciezka){return duplikaty.Contains(sciezka);}

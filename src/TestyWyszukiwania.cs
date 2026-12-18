@@ -49,7 +49,7 @@ public static class TestyWyszukiwania {
         Wymagaj(Wyszukiwarka.Csv(Szukaj(k,true,W("Nazwa","jest równa","duże.jpg"))).Split('\n')[1].Contains("\"duże.jpg\";\"Zdjęcie\""),"eksport CSV");
 
         // Duplikaty i rozmiar folderu z indeksu testowego (po skanie fixture).
-        long lokalizacje;using(var baza=new Baza(Program.Indeks,false))lokalizacje=Convert.ToInt64(baza.Wartosc("SELECT count(*) FROM lokalizacje_duplikatow WHERE sciezka LIKE ? ESCAPE '^'",Program.Prefiks(zrodla)));
+        long lokalizacje;using(var baza=new Baza(Program.Indeks,false))lokalizacje=Convert.ToInt64(baza.Wartosc("SELECT count(*) FROM lokalizacje_duplikatow WHERE (sciezka>? COLLATE NOCASE AND sciezka<? COLLATE NOCASE)",Program.ZakresOd(zrodla),Program.ZakresDo(zrodla)));
         var duplikaty=Szukaj(zrodla,true,W("Duplikat","jest w grupie duplikatów"));Wymagaj(lokalizacje>0&&duplikaty.Count(w=>File.Exists(w.Sciezka))<=lokalizacje&&duplikaty.Count>0&&duplikaty.All(w=>w.Duplikat),"warunek duplikatu z indeksu");
         var foldery=Szukaj(Path.GetDirectoryName(zrodla),true,W("Nazwa","jest równa",Path.GetFileName(zrodla)),W("Rozmiar","większy niż","1","","B"));Wymagaj(foldery.Count==1&&foldery[0].RozmiarZIndeksu,"rozmiar folderu z ostatniego skanu");
         wyniki.Add("Wyszukiwanie zaawansowane: warunki I/LUB, daty, rozmiary, rodzaje, wzorce, duplikaty, sortowanie, limit, CSV: OK");

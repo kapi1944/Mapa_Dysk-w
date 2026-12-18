@@ -21,11 +21,11 @@ public sealed class Baza : IDisposable {
             baza.Wykonaj("BEGIN IMMEDIATE");
             try{
                 foreach(string sql in new[]{
-                    "CREATE TABLE pliki(id INTEGER PRIMARY KEY,sciezka TEXT UNIQUE,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,urzadzenie TEXT,tozsamosc TEXT,probka TEXT,sha256 TEXT)",
-                    "CREATE TABLE zdarzenia(sciezka TEXT,rodzaj TEXT,opis TEXT)",
-                    "CREATE TABLE widok_folderow(sciezka TEXT PRIMARY KEY,rodzic TEXT,nazwa TEXT,rozmiar INTEGER,pliki INTEGER,podfoldery INTEGER,zmiana REAL,filmy INTEGER,zdjecia INTEGER,dokumenty INTEGER,archiwa INTEGER,inne INTEGER,duplikaty INTEGER,sygnal INTEGER,systemowy INTEGER,uwagi TEXT,ostatni_skan REAL)",
+                    "CREATE TABLE pliki(id INTEGER PRIMARY KEY,sciezka TEXT COLLATE NOCASE UNIQUE,folder TEXT,rozmiar INTEGER,zmiana REAL,typ TEXT,atrybuty INTEGER,urzadzenie TEXT,tozsamosc TEXT,probka TEXT,sha256 TEXT)",
+                    "CREATE TABLE zdarzenia(sciezka TEXT COLLATE NOCASE,rodzaj TEXT,opis TEXT)",
+                    "CREATE TABLE widok_folderow(sciezka TEXT COLLATE NOCASE PRIMARY KEY,rodzic TEXT,nazwa TEXT,rozmiar INTEGER,pliki INTEGER,podfoldery INTEGER,zmiana REAL,filmy INTEGER,zdjecia INTEGER,dokumenty INTEGER,archiwa INTEGER,inne INTEGER,duplikaty INTEGER,sygnal INTEGER,systemowy INTEGER,uwagi TEXT,ostatni_skan REAL)",
                     "CREATE TABLE grupy_duplikatow(id INTEGER PRIMARY KEY,sha256 TEXT,rozmiar INTEGER,lokalizacje INTEGER,niezalezne INTEGER,zajete INTEGER,potencjal INTEGER,niepewne INTEGER)",
-                    "CREATE TABLE lokalizacje_duplikatow(grupa INTEGER,sciezka TEXT,folder TEXT)",
+                    "CREATE TABLE lokalizacje_duplikatow(grupa INTEGER,sciezka TEXT COLLATE NOCASE,folder TEXT)",
                     "CREATE TABLE dyski(sciezka TEXT PRIMARY KEY,pojemnosc INTEGER,zajete INTEGER,wolne INTEGER)",
                     "CREATE INDEX rozmiary ON pliki(rozmiar)",
                     "CREATE INDEX probki ON pliki(rozmiar,probka)",
