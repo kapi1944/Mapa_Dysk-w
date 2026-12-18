@@ -48,7 +48,7 @@ public sealed partial class OknoGlowne {
         var wynik=EksploratorFolderow.Odczytaj(baza,sciezka).Where(w=>String.IsNullOrEmpty(filtr)||w.Nazwa.IndexOf(filtr,StringComparison.OrdinalIgnoreCase)>=0||w.Sciezka.IndexOf(filtr,StringComparison.OrdinalIgnoreCase)>=0).ToList();
         UkladFolderu uklad; if(!Kafelki.Ustawienia.UkladyFolderow.TryGetValue(sciezka,out uklad))uklad=new UkladFolderu();
         string pole=uklad.Sortowanie;bool malejaco=uklad.Malejaco,foldery=Kafelki.Ustawienia.FolderyNaPoczatku;UzupelnijDaneSortowania(wynik,pole);
-        wynik.Sort((pierwszy,drugi)=>SortowanieElementow.Porownaj(pierwszy,drugi,pole,malejaco,foldery));
+        SortowanieElementow.Sortuj(wynik,pole,malejaco,foldery);
         return wynik.Skip(od).Take(limit).ToList();
     }
     void UzupelnijKopie(Baza baza,IEnumerable<Wiersz> dane){foreach(var w in dane.Where(p=>p.Rodzaj=="plik")){var grupa=baza.Zapytaj("SELECT g.id,g.lokalizacje FROM lokalizacje_duplikatow l JOIN grupy_duplikatow g ON g.id=l.grupa WHERE l.sciezka=? AND g.sha256=? AND g.rozmiar=? LIMIT 1",w.Sciezka,w.Hash,w.Rozmiar);if(grupa.Count>0){w.Grupa=Convert.ToInt64(grupa[0][0]);w.Kopie=Convert.ToInt64(grupa[0][1]);}else if(String.IsNullOrEmpty(w.Hash)&&w.Rozmiar>0)w.Kandydaci=Convert.ToInt64(baza.Wartosc("SELECT CASE WHEN (SELECT probka FROM pliki WHERE sciezka=?) IS NULL THEN (SELECT count(*) FROM pliki WHERE rozmiar=?) ELSE (SELECT count(*) FROM pliki q WHERE q.rozmiar=? AND q.probka=(SELECT probka FROM pliki WHERE sciezka=?)) END",w.Sciezka,w.Rozmiar,w.Rozmiar,w.Sciezka));}}

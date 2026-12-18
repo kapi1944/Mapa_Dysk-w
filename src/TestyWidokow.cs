@@ -18,7 +18,22 @@ public static class TestyWidokow {
         foreach(string pole in new[]{"Nazwa","Rozmiar","Zmiana"})foreach(bool malejaco in new[]{false,true})TestyOperacji.Wymagaj(SortowanieElementow.Porownaj(folder,pierwszy,pole,malejaco,true)<0,"Folder zawsze pierwszy");
         TestyOperacji.Wymagaj(SortowanieElementow.Porownaj(folder,pierwszy,"Nazwa",false,false)>0&&folder.Rozszerzenie=="","Folder mieszany i pusty format");
         TestyOperacji.Wymagaj(SortowanieElementow.SkalaPoKole(100,120)==105&&SortowanieElementow.SkalaPoKole(100,-120)==95&&SortowanieElementow.SkalaPoKole(140,120)==140&&SortowanieElementow.SkalaPoKole(70,-120)==70,"Krok koła i limity");
-        wyniki.Add("Widoki: naturalne A-Z/Z-A, format, typ, liczby, daty, wymiary, czas, foldery, krok skali i limity: OK");
+        // Sortuj liczy klucz typu/formatu raz na wiersz; kolejność ma być identyczna jak przy porównaniu parami.
+        var losowy=new Random(5);var mieszane=new List<Wiersz>();string[] rozszerzenia={".jpg",".mp4",".pdf",".zip",".cs",".xyz",".MKV",""};
+        for(int i=0;i<400;i++){bool katalog=i%9==0;mieszane.Add(new Wiersz {Nazwa="n"+losowy.Next(60),Sciezka="C:\\d"+losowy.Next(7)+"\\n"+losowy.Next(60)+"_"+i+(katalog?"":rozszerzenia[losowy.Next(rozszerzenia.Length)]),Rodzaj=katalog?"folder":"plik"});}
+        foreach(string pole in new[]{"TypTekst","Rozszerzenie","Nazwa"})foreach(bool malejaco in new[]{false,true})foreach(bool foldery in new[]{false,true}){
+            var wzorzec=new List<Wiersz>(mieszane);wzorzec.Sort((x,y)=>SortowanieElementow.Porownaj(x,y,pole,malejaco,foldery));
+            var zKluczami=new List<Wiersz>(mieszane);SortowanieElementow.Sortuj(zKluczami,pole,malejaco,foldery);
+            bool zgodne=true;for(int i=0;i<wzorzec.Count;i++)if(!Object.ReferenceEquals(wzorzec[i],zKluczami[i])){zgodne=false;break;}
+            TestyOperacji.Wymagaj(zgodne,"Sortuj = Porownaj: "+pole+(malejaco?" malejąco":" rosnąco")+(foldery?", foldery pierwsze":""));}
+        var duzy=new List<Wiersz>();for(int i=0;i<50000;i++)duzy.Add(new Wiersz {Nazwa="p"+i,Sciezka="C:\\d"+(i%300)+"\\p"+losowy.Next(1000000)+rozszerzenia[i%rozszerzenia.Length],Rodzaj="plik"});
+        var zegar=System.Diagnostics.Stopwatch.StartNew();SortowanieElementow.Sortuj(duzy,"TypTekst",false,true);zegar.Stop();
+        TestyOperacji.Wymagaj(zegar.ElapsedMilliseconds<3000,"Sortowanie 50 tys. wierszy po typie jest szybkie ("+zegar.ElapsedMilliseconds+" ms)");
+        int zbudowanychMenu=0;var poprzednieMenu=Kafelki.MenuElementu;Kafelki.MenuElementu=w=>{zbudowanychMenu++;return new System.Windows.Controls.ContextMenu();};
+        try{var kafelek=Kafelki.Utworz(new Wiersz {Nazwa="a.txt",Sciezka="C:\\a.txt",Rodzaj="plik",Przyklad=true,Zmiana=1.7e9},false,w=>{},w=>{},w=>{},w=>false,210);
+            TestyOperacji.Wymagaj(zbudowanychMenu==0,"Menu kafelka nie powstaje przy jego budowie, tylko przy otwarciu");}
+        finally{Kafelki.MenuElementu=poprzednieMenu;}
+        wyniki.Add("Widoki: naturalne A-Z/Z-A, format, typ, liczby, daty, wymiary, czas, foldery, krok skali i limity, sortowanie z kluczami i leniwe menu kafelka: OK");
     }
 }
 public sealed partial class OknoGlowne {
